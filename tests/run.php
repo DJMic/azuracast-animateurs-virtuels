@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 // Standalone tests for the logic that does not need AzuraCast: php tests/run.php
 
-foreach (['Plugin', 'Settings', 'Planner', 'PromptBuilder', 'Shell', 'Mixer', 'Store', 'Jobs', 'Http', 'ElevenLabs', 'Library', 'Credits', 'ClipAnnotations', 'ChronicleSettings', 'Weather', 'Sources', 'VoxtralVoice', 'Voxtral', 'Generator'] as $class) {
+foreach (['Plugin', 'Settings', 'Planner', 'PromptBuilder', 'Shell', 'Mixer', 'Store', 'Jobs', 'Http', 'ElevenLabs', 'Library', 'Credits', 'ClipAnnotations', 'ChronicleSettings', 'Weather', 'Sources', 'VoxtralVoice', 'Voxtral', 'Generator', 'Backup'] as $class) {
     require __DIR__ . '/../src/Service/' . $class . '.php';
 }
 
@@ -20,6 +20,7 @@ use Plugin\AzuracastAnimateursVirtuels\Service\PromptBuilder;
 use Plugin\AzuracastAnimateursVirtuels\Service\Settings;
 use Plugin\AzuracastAnimateursVirtuels\Service\Shell;
 use Plugin\AzuracastAnimateursVirtuels\Service\Sources;
+use Plugin\AzuracastAnimateursVirtuels\Service\Backup;
 use Plugin\AzuracastAnimateursVirtuels\Service\Generator;
 use Plugin\AzuracastAnimateursVirtuels\Service\Voxtral;
 use Plugin\AzuracastAnimateursVirtuels\Service\VoxtralVoice;
@@ -212,6 +213,77 @@ $vxChron['voice_mode'] = 'host';
 $vxChron['host_id'] = $vxSaved['hosts'][0]['id'];
 check('voxtral : chronique avec la voix de l\'animateur', ChronicleSettings::voice($vxSaved, ChronicleSettings::validate($vxChron, [$vxSaved['hosts'][0]['id']], [], true))['provider'], 'voxtral');
 check('voxtral : extrait de référence', array_slice(Mixer::extractArguments('ffmpeg', 'in.mp3', 'out.wav', 12.5, 15), 4, 4), ['-ss', '12.5', '-i', 'in.mp3']);
+
+// --- Backup -------------------------------------------------------------------------------------
+$bkSource = $saved;
+$bkSource['hosts'][0]['bed_playlist_id'] = 12;
+$bkSource['hosts'][0]['personality'] = 'Chaleureuse et souriante.';
+$bkChron = array_replace(ChronicleSettings::defaults(), [
+    'id' => 'chronhoroscope', 'name' => 'Horoscope', 'enabled' => true, 'voice_mode' => 'host',
+    'host_id' => $saved['hosts'][0]['id'], 'playlist_id' => 7, 'bed_media' => 'Fonds/doux.mp3',
+    'sources' => [['id' => 'srcsrc', 'type' => 'url', 'url' => 'https://www.example.org/horoscope']],
+]);
+$bkSource['chronicles'] = [$bkChron];
+$backup = Backup::export($bkSource, 'Ma Radio', '1.9.0', 1_800_000_000);
+$backupJson = json_encode($backup);
+check('sauvegarde : format', [$backup['format'], $backup['version'], $backup['station']], [Backup::FORMAT, 1, 'Ma Radio']);
+check('sauvegarde : aucune clé API', str_contains($backupJson, 'sk_eleven_9876') || str_contains($backupJson, 'sk-deepseek-1234'), false);
+check('sauvegarde : pas de fond musical ni de bibliothèque', [
+    array_key_exists('bed', $backup), array_key_exists('output', $backup),
+    array_key_exists('bed_playlist_id', $backup['hosts'][0]), array_key_exists('library', $backup['hosts'][0]),
+    array_key_exists('bed_media', $backup['chronicles'][0]), array_key_exists('playlist_id', $backup['chronicles'][0]),
+], [false, false, false, false, false, false]);
+check('sauvegarde : prompts, tranches et compte par nom', [
+    count($backup['hosts'][0]['prompts']), count($backup['hosts'][0]['slots']), $backup['hosts'][0]['account_name'],
+], [3, 1, 'Compte A']);
+check('sauvegarde : nom du fichier', Backup::fileName('Ma Radio – Été', 1_800_000_000), 'animateurs-virtuels-Ma-Radio-Ete-2027-01-15.json');
+throws('sauvegarde : mauvais fichier', static fn() => Backup::parse(['hello' => 1]), 'pas une sauvegarde');
+throws('sauvegarde : version future', static fn() => Backup::parse(['format' => Backup::FORMAT, 'version' => 99]), 'plus récente');
+$parsed = Backup::parse(json_decode($backupJson, true));
+
+// Same station: everything matches.
+$bkCurrent = Settings::forDisplay($bkSource);
+$preview = Backup::preview($parsed, $bkCurrent, static fn(string $p): bool => true);
+check('import : correspondances', [$preview['hosts'][0]['match']['name'], $preview['chronicles'][0]['match']['name'], $preview['hosts'][0]['warnings']], ['Léa', 'Horoscope', []]);
+
+// Replace: station fields kept.
+$bkCurrent['hosts'][0]['personality'] = 'Modifiée depuis.';
+$result = Backup::apply($parsed, $bkCurrent, [
+    'hosts' => [['index' => 0, 'action' => 'replace']], 'chronicles' => [['index' => 0, 'action' => 'replace']],
+]);
+$restored = Settings::fromInput($result['input'], $bkSource);
+check('import remplacer : personnalité restaurée', $restored['hosts'][0]['personality'], 'Chaleureuse et souriante.');
+check('import remplacer : fond, playlist et ids gardés', [
+    count($restored['hosts']), $restored['hosts'][0]['bed_playlist_id'], $restored['hosts'][0]['id'],
+    $restored['chronicles'][0]['playlist_id'], $restored['chronicles'][0]['bed_media'], $restored['chronicles'][0]['id'],
+], [1, 12, $saved['hosts'][0]['id'], 7, 'Fonds/doux.mp3', 'chronhoroscope']);
+check('import : clés inchangées', $restored['elevenlabs']['accounts'][0]['api_key'], 'sk_eleven_9876');
+
+// Add: copy with a new id and a free name; its chronicle uses the new host.
+$result = Backup::apply($parsed, Settings::forDisplay($bkSource), [
+    'hosts' => [['index' => 0, 'action' => 'add']], 'chronicles' => [['index' => 0, 'action' => 'add']],
+]);
+$added = Settings::fromInput($result['input'], $bkSource);
+check('import ajouter : copie', [count($added['hosts']), $added['hosts'][1]['name'], $added['hosts'][1]['id'] !== $added['hosts'][0]['id'], $added['hosts'][1]['bed_playlist_id']], [2, 'Léa (importé)', true, null]);
+check('import ajouter : chronique sur le nouvel animateur', [$added['chronicles'][1]['name'], $added['chronicles'][1]['host_id'], $added['chronicles'][1]['playlist_id'], $added['chronicles'][1]['bed_media']], ['Horoscope (importé)', $added['hosts'][1]['id'], null, '']);
+check('import : rapport', count($result['report']), 2);
+throws('import : rien de choisi', static fn() => Backup::apply($parsed, Settings::forDisplay($bkSource), []), 'Rien n');
+
+// Another station: no ElevenLabs account, chronicle without its host.
+$other = Settings::defaults();
+$other['deepseek']['api_key'] = 'x';
+$otherPreview = Backup::preview($parsed, $other, static fn(string $p): bool => false);
+check('autre station : avertissement compte', str_contains($otherPreview['hosts'][0]['warnings'][0], 'Pas de compte ElevenLabs'), true);
+$result = Backup::apply($parsed, $other, ['hosts' => [['index' => 0, 'action' => 'replace']], 'chronicles' => [['index' => 0, 'action' => 'add']], 'writing' => true, 'services' => true]);
+$otherSaved = Settings::fromInput($result['input'], $other);
+check('autre station : animateur ajouté désactivé', [$otherSaved['hosts'][0]['name'], $otherSaved['hosts'][0]['enabled']], ['Léa', false]);
+check('autre station : chronique sur l\'animateur importé', $otherSaved['chronicles'][0]['host_id'], $otherSaved['hosts'][0]['id']);
+$result = Backup::apply($parsed, $other, ['chronicles' => [['index' => 0, 'action' => 'add']]]);
+$alone = Settings::fromInput($result['input'], $other);
+check('autre station : chronique sans son animateur, désactivée', [$alone['chronicles'][0]['enabled'], $alone['chronicles'][0]['host_id']], [false, '']);
+$vxBackup = Backup::parse(json_decode(json_encode(Backup::export($vxSaved, 'X', '1', 0)), true));
+$vxPreview = Backup::preview($vxBackup, $other, static fn(string $p): bool => false);
+check('autre station : Voxtral sans clé', str_contains(implode(' ', $vxPreview['hosts'][0]['warnings']), 'clé Mistral'), true);
 
 // --- Credits ----------------------------------------------------------------------------------------
 check('lecture des crédits', ElevenLabs::parseSubscription(['tier' => 'free', 'character_count' => 4230, 'character_limit' => 10000, 'next_character_count_reset_unix' => 1764547200]), ['used' => 4230, 'limit' => 10000, 'reset' => 1764547200, 'tier' => 'free']);

@@ -1,5 +1,12 @@
 # Changements
 
+## 1.9.0 – 2026-12-19
+
+- **Sauvegarde de la configuration.** Nouvelle section « Sauvegarde » :
+  - **Exporter** télécharge un fichier avec les animateurs (voix, prompts, programmation), les chroniques (sources, texte, voix, programmation), les consignes générales et les modèles des services. Jamais les clés API, le fond musical, les réglages de son, les playlists, les jingles, la bibliothèque ou l'historique.
+  - **Importer** affiche le contenu du fichier et les avertissements pour la station, puis importe les éléments cochés. Pour un élément qui existe déjà : remplacer ou ajouter comme nouveau. Fonctionne aussi d'une station ou d'une installation à l'autre.
+  - L'import passe par les mêmes vérifications qu'un enregistrement normal ; la configuration d'avant l'import est gardée et peut être rétablie (« Annuler cet import »).
+
 ## 1.8.1 – 2026-11-24
 
 - **Un prompt imposé est réservé à ses heures.** Un prompt imposé à une heure fixe n'est plus jamais tiré au hasard, ni entre deux morceaux ni aux autres heures fixes, quel que soit son usage. Sa fiche dans l'onglet « Prompts » indique où il est imposé.

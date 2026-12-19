@@ -9,6 +9,7 @@ use App\Entity\Enums\PlaylistSources;
 use App\Entity\Enums\PlaylistTypes;
 use App\Entity\Station;
 use App\Entity\StationPlaylist;
+use App\Flysystem\StationFilesystems;
 use App\Http\Response;
 use App\Http\ServerRequest;
 use App\Radio\Adapters;
@@ -21,6 +22,7 @@ use Plugin\AzuracastAnimateursVirtuels\Service\ChronicleSettings;
 use Plugin\AzuracastAnimateursVirtuels\Service\ClipAnnotations;
 use Plugin\AzuracastAnimateursVirtuels\Service\Credits;
 use Plugin\AzuracastAnimateursVirtuels\Service\DeepSeek;
+use Plugin\AzuracastAnimateursVirtuels\Service\Backup;
 use Plugin\AzuracastAnimateursVirtuels\Service\ElevenLabs;
 use Plugin\AzuracastAnimateursVirtuels\Service\Speech;
 use Plugin\AzuracastAnimateursVirtuels\Service\Voxtral;
@@ -61,7 +63,8 @@ final class PanelController
         private readonly Speech $speech,
         private readonly Credits $credits,
         private readonly Adapters $adapters,
-        private readonly ReloadableEntityManagerInterface $em
+        private readonly ReloadableEntityManagerInterface $em,
+        private readonly StationFilesystems $filesystems
     ) {
     }
 
@@ -123,47 +126,7 @@ final class PanelController
         return $this->guard($response, function () use ($request, $response): ResponseInterface {
             $this->verifyCsrf($request);
             $station = $request->getStation();
-            $settings = Settings::fromInput($this->body($request), $this->store->read($station));
-
-            $this->checkPlaylist($station, $settings['bed']['playlist_id']);
-            foreach ($settings['hosts'] as $host) {
-                $this->checkPlaylist($station, $host['bed_playlist_id']);
-            }
-            foreach ($settings['chronicles'] as &$chronicle) {
-                $this->checkPlaylist($station, $chronicle['playlist_id']);
-                // Weather sources: the place is located once, when saving.
-                foreach ($chronicle['sources'] as &$source) {
-                    if ($source['type'] === 'weather' && $source['latitude'] === null) {
-                        try {
-                            $place = $this->weather->geocode($source['location']);
-                        } catch (Throwable $e) {
-                            throw new InvalidArgumentException('Chronique « ' . $chronicle['name'] . ' » : ' . $e->getMessage());
-                        }
-                        $source['latitude'] = $place['latitude'];
-                        $source['longitude'] = $place['longitude'];
-                        $source['location_label'] = $place['label'];
-                    }
-                }
-                unset($source);
-            }
-            unset($chronicle);
-            if (($settings['enabled'] || $settings['chronicles'] !== []) && !$this->jobs->isWritable()) {
-                throw new InvalidArgumentException(
-                    'Le dossier de données du plugin n\'est pas accessible en écriture. Relancez bin/setup.sh.'
-                );
-            }
-
-            $this->store->write($station, $settings);
-
-            // Library of a deleted host.
-            if ($this->jobs->isWritable()) {
-                $ids = array_column($settings['hosts'], 'id');
-                foreach ($this->library->hosts((int)$station->id) as $hostId) {
-                    if (!in_array($hostId, $ids, true)) {
-                        $this->library->deleteHost((int)$station->id, $hostId);
-                    }
-                }
-            }
+            $settings = $this->persist($station, Settings::fromInput($this->body($request), $this->store->read($station)));
 
             return $this->json($response, [
                 'success' => true,
@@ -172,6 +135,178 @@ final class PanelController
                 'status' => $this->status($station),
             ]);
         });
+    }
+
+    /**
+     * Saves checked settings (as returned by Settings::fromInput()): playlists checked, weather places
+     * located, library of deleted hosts removed. Used by the settings form and the backup import.
+     */
+    private function persist(Station $station, array $settings): array
+    {
+        $this->checkPlaylist($station, $settings['bed']['playlist_id']);
+        foreach ($settings['hosts'] as $host) {
+            $this->checkPlaylist($station, $host['bed_playlist_id']);
+        }
+        foreach ($settings['chronicles'] as &$chronicle) {
+            $this->checkPlaylist($station, $chronicle['playlist_id']);
+            // Weather sources: the place is located once, when saving.
+            foreach ($chronicle['sources'] as &$source) {
+                if ($source['type'] === 'weather' && $source['latitude'] === null) {
+                    try {
+                        $place = $this->weather->geocode($source['location']);
+                    } catch (Throwable $e) {
+                        throw new InvalidArgumentException('Chronique « ' . $chronicle['name'] . ' » : ' . $e->getMessage());
+                    }
+                    $source['latitude'] = $place['latitude'];
+                    $source['longitude'] = $place['longitude'];
+                    $source['location_label'] = $place['label'];
+                }
+            }
+            unset($source);
+        }
+        unset($chronicle);
+        if (($settings['enabled'] || $settings['chronicles'] !== []) && !$this->jobs->isWritable()) {
+            throw new InvalidArgumentException(
+                'Le dossier de données du plugin n\'est pas accessible en écriture. Relancez bin/setup.sh.'
+            );
+        }
+
+        $this->store->write($station, $settings);
+
+        // Library of a deleted host.
+        if ($this->jobs->isWritable()) {
+            $ids = array_column($settings['hosts'], 'id');
+            foreach ($this->library->hosts((int)$station->id) as $hostId) {
+                if (!in_array($hostId, $ids, true)) {
+                    $this->library->deleteHost((int)$station->id, $hostId);
+                }
+            }
+        }
+
+        return $settings;
+    }
+
+    // --- backup ------------------------------------------------------------------------------------
+
+    /** The configuration to save in a file (no API keys, no music bed, no library). */
+    public function backupExportAction(ServerRequest $request, Response $response, array $params): ResponseInterface
+    {
+        return $this->guard($response, function () use ($request, $response): ResponseInterface {
+            $station = $request->getStation();
+
+            return $this->json($response, [
+                'success' => true,
+                'filename' => Backup::fileName((string)$station->name, time()),
+                'backup' => Backup::export($this->store->read($station), (string)$station->name, Plugin::version(), time()),
+            ]);
+        });
+    }
+
+    /** What importing a backup would do (nothing is changed). */
+    public function backupPreviewAction(ServerRequest $request, Response $response, array $params): ResponseInterface
+    {
+        return $this->guard($response, function () use ($request, $response): ResponseInterface {
+            $this->verifyCsrf($request);
+            $station = $request->getStation();
+            $backup = Backup::parse($this->body($request)['backup'] ?? null);
+            $fs = $this->filesystems->getMediaFilesystem($station);
+            $exists = static function (string $path) use ($fs): bool {
+                try {
+                    return $fs->fileExists($path);
+                } catch (Throwable) {
+                    return false;
+                }
+            };
+
+            return $this->json($response, [
+                'success' => true,
+                'preview' => Backup::preview($backup, Settings::forDisplay($this->store->read($station)), $exists),
+            ]);
+        });
+    }
+
+    /** Imports the chosen items of a backup; the configuration before the import is kept for "undo". */
+    public function backupImportAction(ServerRequest $request, Response $response, array $params): ResponseInterface
+    {
+        return $this->guard($response, function () use ($request, $response): ResponseInterface {
+            $this->verifyCsrf($request);
+            $station = $request->getStation();
+            $body = $this->body($request);
+            $backup = Backup::parse($body['backup'] ?? null);
+            $current = $this->store->read($station);
+            $result = Backup::apply($backup, Settings::forDisplay($current), is_array($body['selection'] ?? null) ? $body['selection'] : []);
+            $settings = Settings::fromInput($result['input'], $current);
+
+            if (!$this->jobs->isWritable()) {
+                throw new InvalidArgumentException('Le dossier de données du plugin n\'est pas accessible en écriture. Relancez bin/setup.sh.');
+            }
+            Store::save($this->undoFile($station), ['saved_at' => time(), 'settings' => $current], 0600);
+            $settings = $this->persist($station, $settings);
+
+            return $this->json($response, [
+                'success' => true,
+                'message' => 'Sauvegarde importée : ' . count($result['report']) . ' élément(s).',
+                'report' => $result['report'],
+                'settings' => Settings::forDisplay($settings),
+                'status' => $this->status($station),
+                'undo_at' => $this->undoAt($station),
+            ]);
+        });
+    }
+
+    /** Puts back the configuration as it was before the last import. */
+    public function backupUndoAction(ServerRequest $request, Response $response, array $params): ResponseInterface
+    {
+        return $this->guard($response, function () use ($request, $response): ResponseInterface {
+            $this->verifyCsrf($request);
+            $station = $request->getStation();
+            $file = $this->undoFile($station);
+            $saved = is_file($file) ? Store::load($file) : [];
+            if (!is_array($saved['settings'] ?? null)) {
+                throw new InvalidArgumentException('Aucun import à annuler.');
+            }
+            $settings = $this->persist($station, Settings::withDefaults($saved['settings']));
+            @unlink($file);
+
+            return $this->json($response, [
+                'success' => true,
+                'message' => 'Import annulé : la configuration d\'avant l\'import est rétablie.',
+                'settings' => Settings::forDisplay($settings),
+                'status' => $this->status($station),
+                'undo_at' => null,
+            ]);
+        });
+    }
+
+    /** Date of the configuration kept before the last import (null: nothing to undo). */
+    public function backupInfoAction(ServerRequest $request, Response $response, array $params): ResponseInterface
+    {
+        return $this->guard($response, function () use ($request, $response): ResponseInterface {
+            return $this->json($response, ['success' => true, 'undo_at' => $this->undoAt($request->getStation())]);
+        });
+    }
+
+    private function undoFile(Station $station): string
+    {
+        return $this->jobs->dir((int)$station->id, 'backups') . '/avant-import.json';
+    }
+
+    private function undoAt(Station $station): ?string
+    {
+        if (!$this->jobs->isWritable()) {
+            return null;
+        }
+        $file = $this->undoFile($station);
+        if (!is_file($file)) {
+            return null;
+        }
+        try {
+            $at = (int)(Store::load($file)['saved_at'] ?? 0);
+        } catch (Throwable) {
+            return null;
+        }
+
+        return $at > 0 ? date(DATE_ATOM, $at) : null;
     }
 
     public function historyAction(ServerRequest $request, Response $response, array $params): ResponseInterface

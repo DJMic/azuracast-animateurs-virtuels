@@ -190,6 +190,17 @@ Chaque intervention coûte un appel à DeepSeek et, surtout, des caractères Ele
 
 La bibliothèque n'est pas concernée par le nettoyage automatique des clips au bout de X jours. Elle se remplit même quand la réutilisation est désactivée : vous pouvez la constituer avant de l'activer.
 
+## Sauvegarde (depuis la version 1.9.0)
+
+La section **Sauvegarde** du plugin exporte et importe la configuration d'une station.
+
+- **Exporter** télécharge un fichier `animateurs-virtuels-<station>-<date>.json` avec les animateurs (voix et réglages, personnalité, prompts, tranches horaires, heures fixes et prompts imposés), les chroniques (sources, texte, voix, programmation), les consignes générales et réglages d'écriture, et les modèles choisis pour DeepSeek, ElevenLabs et Voxtral.
+- Ne sont **jamais** sauvegardés : les clés API, le fond musical et les réglages de son, les playlists (fond des animateurs, publication des chroniques), les jingles, la bibliothèque et l'historique.
+- **Importer** : choisissez un fichier, de cette station ou d'une autre. Le plugin affiche son contenu avec des avertissements pour cette station (compte ElevenLabs absent, clé Mistral manquante, voix de référence introuvable dans les médias…). Cochez ce qu'il faut importer. Pour un élément qui existe déjà (même animateur ou même chronique, ou même nom), choisissez **Remplacer** ou **Ajouter comme nouveau**.
+- Un élément remplacé garde ce qui appartient à la station : fond musical, playlist, réglages de bibliothèque, compte ElevenLabs si celui de la sauvegarde n'existe pas ici. Un élément ajouté arrive sans playlist ni fond musical, à choisir ensuite.
+- Un animateur ou une chronique dont le service de voix n'est pas configuré sur la station est importé désactivé. Une chronique dont l'animateur n'est pas importé utilise l'animateur du même nom s'il existe, sinon elle est importée désactivée.
+- La configuration d'avant l'import est gardée : **Annuler cet import** la rétablit.
+
 ## Où sont les données ?
 
 | Données | Emplacement |

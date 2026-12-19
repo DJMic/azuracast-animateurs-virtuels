@@ -1526,8 +1526,21 @@
                     />
                 </div>
 
+                <!-- Sauvegarde -->
                 <div
-                    v-show="section !== 'history' && !(section === 'interventions' && tab === 'library')"
+                    v-if="section === 'backup'"
+                    class="card-body pt-0"
+                >
+                    <BackupPanel
+                        :api="api"
+                        :dirty="dirty"
+                        @notice="(n) => (notice = n)"
+                        @applied="applyState"
+                    />
+                </div>
+
+                <div
+                    v-show="!['history', 'backup'].includes(section) && !(section === 'interventions' && tab === 'library')"
                     class="card-footer av-save-bar d-flex align-items-center gap-3"
                 >
                     <button
@@ -1661,6 +1674,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue"
 import { createApi } from "./api.js";
 import HostModal from "./HostModal.vue";
 import CreditsBar from "./CreditsBar.vue";
+import BackupPanel from "./BackupPanel.vue";
 import ChroniclesPanel from "./ChroniclesPanel.vue";
 import Pager from "./Pager.vue";
 import {
@@ -1678,6 +1692,7 @@ const sections = [
     { key: "chronicles", label: "Chroniques" },
     { key: "services", label: "Services IA" },
     { key: "history", label: "Historique" },
+    { key: "backup", label: "Sauvegarde" },
 ];
 const tabs = [
     { key: "hosts", label: "Animateurs" },
