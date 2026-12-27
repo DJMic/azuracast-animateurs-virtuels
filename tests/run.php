@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 // Standalone tests for the logic that does not need AzuraCast: php tests/run.php
 
-foreach (['Plugin', 'Settings', 'Planner', 'PromptBuilder', 'Shell', 'Mixer', 'Store', 'Jobs', 'Http', 'ElevenLabs', 'Library', 'Credits', 'ClipAnnotations', 'ChronicleSettings', 'Weather', 'Sources', 'VoxtralVoice', 'Voxtral', 'Generator', 'Backup'] as $class) {
+foreach (['Plugin', 'Settings', 'Planner', 'PromptBuilder', 'Shell', 'Mixer', 'Store', 'Jobs', 'Http', 'ElevenLabs', 'Library', 'Credits', 'ClipAnnotations', 'ChronicleSettings', 'Weather', 'Sources', 'VoxtralVoice', 'Voxtral', 'Generator', 'Backup', 'Economy'] as $class) {
     require __DIR__ . '/../src/Service/' . $class . '.php';
 }
 
@@ -21,6 +21,7 @@ use Plugin\AzuracastAnimateursVirtuels\Service\Settings;
 use Plugin\AzuracastAnimateursVirtuels\Service\Shell;
 use Plugin\AzuracastAnimateursVirtuels\Service\Sources;
 use Plugin\AzuracastAnimateursVirtuels\Service\Backup;
+use Plugin\AzuracastAnimateursVirtuels\Service\Economy;
 use Plugin\AzuracastAnimateursVirtuels\Service\Generator;
 use Plugin\AzuracastAnimateursVirtuels\Service\Voxtral;
 use Plugin\AzuracastAnimateursVirtuels\Service\VoxtralVoice;
@@ -285,6 +286,34 @@ $vxBackup = Backup::parse(json_decode(json_encode(Backup::export($vxSaved, 'X', 
 $vxPreview = Backup::preview($vxBackup, $other, static fn(string $p): bool => false);
 check('autre station : Voxtral sans clé', str_contains(implode(' ', $vxPreview['hosts'][0]['warnings']), 'clé Mistral'), true);
 
+// --- Economy mode -------------------------------------------------------------------------------
+check('économie : désactivée par défaut', Settings::defaults()['economy']['enabled'], false);
+check('économie : désactivée sur une ancienne configuration', Settings::withDefaults(['hosts' => []])['economy']['enabled'], false);
+$eco = Economy::validate(['enabled' => '1', 'min_listeners' => 0, 'grace_minutes' => 500, 'ignore_ips' => "203.0.113.7\n198.51.100., 203.0.113.7", 'ignore_agents' => 'VLC-Relay']);
+check('économie : réglages vérifiés', [$eco['enabled'], $eco['min_listeners'], $eco['grace_minutes'], $eco['ignore_ips']], [true, 1, 120, '203.0.113.7, 198.51.100.']);
+$t = 1_800_000_000;
+$human = ['ip' => '81.240.1.2', 'agent' => 'Mozilla/5.0 (iPhone)', 'start' => $t - 60, 'is_bot' => false];
+check('économie : vrai auditeur', Economy::isHuman($human, $eco, $t), true);
+check('économie : robot signalé par AzuraCast', Economy::isHuman(['is_bot' => true] + $human, $eco, $t), false);
+check('économie : outil (curl, ffmpeg)', [Economy::isHuman(['agent' => 'curl/8.5'] + $human, $eco, $t), Economy::isHuman(['agent' => 'Lavf/60.3.100'] + $human, $eco, $t)], [false, false]);
+check('économie : sans navigateur', Economy::isHuman(['agent' => ''] + $human, $eco, $t), false);
+check('économie : adresse interne', [Economy::isHuman(['ip' => '172.18.0.4'] + $human, $eco, $t), Economy::isHuman(['ip' => '127.0.0.1'] + $human, $eco, $t)], [false, false]);
+check('économie : adresse ignorée et préfixe', [Economy::isHuman(['ip' => '203.0.113.7'] + $human, $eco, $t), Economy::isHuman(['ip' => '198.51.100.20'] + $human, $eco, $t), Economy::isHuman(['ip' => '203.0.113.70'] + $human, $eco, $t)], [false, false, true]);
+check('économie : agent ignoré', Economy::isHuman(['agent' => 'vlc-relay/1.0'] + $human, $eco, $t), false);
+check('économie : connexion trop courte', Economy::isHuman(['start' => $t - 5] + $human, $eco, $t), false);
+[$p1, $s1] = Economy::decide(0, [], $eco, $t);
+check('économie : personne depuis le début, pause', [$p1, $s1['since']], [true, $t]);
+[$p2, $s2] = Economy::decide(1, $s1, $eco, $t + 60);
+check('économie : un auditeur arrive, reprise', [$p2, $s2['last_human_at'], $s2['since']], [false, $t + 60, $t + 60]);
+$ecoGrace = ['grace_minutes' => 5] + $eco;
+[$p3] = Economy::decide(0, $s2, $ecoGrace, $t + 60 + 240);
+check('économie : délai de grâce', $p3, false);
+[$p4, $s4] = Economy::decide(0, $s2, $ecoGrace, $t + 60 + 300);
+check('économie : pause après le délai de grâce', [$p4, $s4['since']], [true, $t + 360]);
+[$p5] = Economy::decide(1, $s4, ['min_listeners' => 2] + $ecoGrace, $t + 400);
+check('économie : minimum de 2 auditeurs', $p5, true);
+check('économie : dans la sauvegarde', array_key_exists('economy', Backup::export(Settings::defaults(), 'X', '1', 0)['writing']), true);
+
 // --- Credits ----------------------------------------------------------------------------------------
 check('lecture des crédits', ElevenLabs::parseSubscription(['tier' => 'free', 'character_count' => 4230, 'character_limit' => 10000, 'next_character_count_reset_unix' => 1764547200]), ['used' => 4230, 'limit' => 10000, 'reset' => 1764547200, 'tier' => 'free']);
 $reset = (new DateTimeImmutable('2026-12-01 00:00:00 UTC'))->getTimestamp();
@@ -405,6 +434,17 @@ for ($i = 1; $i <= 9; $i++) {
     $t = $t->modify('+3 minutes');
 }
 check('toutes les 4 chansons', implode(',', $decisions), '-,-,-,-,between,-,-,-,between');
+
+// Economy pause: nothing while paused, songs still counted, the intervention due comes right after.
+$ecoState = [];
+$ecoDecisions = [];
+$ecoT = $at('2026-11-16 06:05');
+for ($i = 1; $i <= 9; $i++) {
+    [$ecoDecision, $ecoState] = Planner::decide($ecoState, Planner::onAir($settings, $ecoT), $ecoT, true, true, $i >= 8);
+    $ecoDecisions[] = $ecoDecision['kind'] ?? '-';
+    $ecoT = $ecoT->modify('+3 minutes');
+}
+check('économie : intervention due dès la reprise', implode(',', $ecoDecisions), '-,-,-,-,-,-,-,between,-');
 
 [$d, $s2] = Planner::decide($state, Planner::onAir($settings, $at('2026-11-16 06:40')), $at('2026-11-16 06:40'), false);
 check('jingle : pas compté', [$d, $s2['count']], [null, $state['count']]);

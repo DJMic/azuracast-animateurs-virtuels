@@ -1,5 +1,13 @@
 # Changements
 
+## 1.10.0 – 2026-12-27
+
+- **Mode économie** (désactivé par défaut, dans « Services IA »). Les animateurs se mettent en pause quand personne n'écoute vraiment : aucun appel à DeepSeek ni au service de voix.
+  - Ne comptent pas : les robots (repérés par AzuraCast ou par leur identifiant), les adresses internes, les adresses et lecteurs à ignorer listés dans les réglages, les connexions plus courtes que l'écoute minimale.
+  - Réglages : nombre minimum d'auditeurs réels, écoute minimale, délai avant la pause.
+  - Pendant la pause, les morceaux restent comptés : l'intervention prévue passe dès le retour d'un auditeur. Les chroniques ne sont pas concernées.
+  - L'état du mode est affiché en haut de la page. Le mode fait partie de la sauvegarde (réglages généraux).
+
 ## 1.9.0 – 2026-12-19
 
 - **Sauvegarde de la configuration.** Nouvelle section « Sauvegarde » :

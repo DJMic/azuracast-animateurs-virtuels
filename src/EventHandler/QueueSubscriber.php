@@ -13,6 +13,7 @@ use App\Event\Radio\BuildQueue;
 use DateTimeImmutable;
 use DateTimeInterface;
 use Plugin\AzuracastAnimateursVirtuels\Service\ClipAnnotations;
+use Plugin\AzuracastAnimateursVirtuels\Service\Economy;
 use Plugin\AzuracastAnimateursVirtuels\Service\Jobs;
 use Plugin\AzuracastAnimateursVirtuels\Service\Launcher;
 use Plugin\AzuracastAnimateursVirtuels\Service\Library;
@@ -60,6 +61,7 @@ final class QueueSubscriber implements EventSubscriberInterface
         private readonly Jobs $jobs,
         private readonly Library $library,
         private readonly Launcher $launcher,
+        private readonly Economy $economy,
         private readonly EventDispatcherInterface $dispatcher,
         private readonly ReloadableEntityManagerInterface $em,
         private readonly LoggerInterface $logger
@@ -146,6 +148,12 @@ final class QueueSubscriber implements EventSubscriberInterface
         $prevIsMusic = $previous !== null && $previous['is_music'];
         $askAt = $previous['starts_at'] ?? time();
         $canPlace = $askAt - time() >= self::MIN_LEAD;
+
+        // Economy mode: nobody listens, so no intervention for now. Songs are still counted and fixed
+        // times keep their grace period: the intervention due comes when someone listens again.
+        if ($canPlace && $this->economy->paused($station, $settings)) {
+            $canPlace = false;
+        }
 
         $decision = null;
         $this->jobs->updateState(

@@ -23,6 +23,7 @@ use Plugin\AzuracastAnimateursVirtuels\Service\ClipAnnotations;
 use Plugin\AzuracastAnimateursVirtuels\Service\Credits;
 use Plugin\AzuracastAnimateursVirtuels\Service\DeepSeek;
 use Plugin\AzuracastAnimateursVirtuels\Service\Backup;
+use Plugin\AzuracastAnimateursVirtuels\Service\Economy;
 use Plugin\AzuracastAnimateursVirtuels\Service\ElevenLabs;
 use Plugin\AzuracastAnimateursVirtuels\Service\Speech;
 use Plugin\AzuracastAnimateursVirtuels\Service\Voxtral;
@@ -60,6 +61,7 @@ final class PanelController
         private readonly DeepSeek $deepSeek,
         private readonly ElevenLabs $elevenLabs,
         private readonly Voxtral $voxtral,
+        private readonly Economy $economy,
         private readonly Speech $speech,
         private readonly Credits $credits,
         private readonly Adapters $adapters,
@@ -846,6 +848,7 @@ final class PanelController
             'today' => $writable ? $this->jobs->countToday((int)$station->id, $now) : 0,
             'today_reused' => $writable ? $this->jobs->todayStats((int)$station->id, $now)['reused'] : 0,
             'credits' => $writable ? $this->credits->all((int)$station->id, $settings) : [],
+            'economy' => $writable ? $this->economy->state((int)$station->id, $settings) : null,
             'voxtral_usage' => $writable && ($settings['voxtral']['api_key'] ?? '') !== ''
                 ? $this->speech->voxtralUsage((int)$station->id)
                 : null,

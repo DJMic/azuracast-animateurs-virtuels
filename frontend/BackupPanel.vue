@@ -158,7 +158,7 @@
                     <label
                         class="form-check-label"
                         for="av-bk-writing"
-                    >Consignes générales, écriture radio, langue, anti-répétition et limite quotidienne</label>
+                    >Consignes générales, écriture radio, langue, anti-répétition, limite quotidienne et mode économie</label>
                 </div>
                 <div class="form-check">
                     <input

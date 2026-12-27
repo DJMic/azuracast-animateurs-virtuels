@@ -29,7 +29,7 @@ final class Backup
         'bed_media', 'bed_media_length', 'sound', 'intro_media', 'outro_media', 'playlist_id', 'account_id',
     ];
 
-    private const array WRITING_FIELDS = ['language', 'system_prompt', 'radio_style', 'avoid_repeat', 'limits'];
+    private const array WRITING_FIELDS = ['language', 'system_prompt', 'radio_style', 'avoid_repeat', 'limits', 'economy'];
 
     public static function export(array $settings, string $stationName, string $pluginVersion, int $now): array
     {

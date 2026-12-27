@@ -138,6 +138,17 @@
                                 Mistral Voxtral : <strong>{{ formatNumber(status.voxtral_usage.month) }}</strong>
                                 caractères ce mois-ci
                             </template>
+                            <template v-if="status.economy">
+                                <br>
+                                Mode économie :
+                                <strong
+                                    v-if="status.economy.paused"
+                                    class="text-warning-emphasis"
+                                >en pause depuis {{ formatClock(status.economy.since) }}</strong>
+                                <strong v-else>actif</strong>
+                                ({{ status.economy.humans }} auditeur{{ status.economy.humans > 1 ? 's' : '' }}
+                                réel{{ status.economy.humans > 1 ? 's' : '' }})
+                            </template>
                         </div>
                     </div>
                 </div>
@@ -759,6 +770,120 @@
                             <div class="form-text">
                                 La limite compte toutes les interventions générées, tests compris, depuis minuit.
                                 Une fois atteinte, la musique continue sans animateur jusqu'au lendemain.
+                            </div>
+                        </fieldset>
+
+                        <fieldset class="col-12">
+                            <legend class="fs-5">
+                                Mode économie
+                            </legend>
+                            <div class="form-check form-switch mb-2">
+                                <input
+                                    id="av-eco"
+                                    v-model="settings.economy.enabled"
+                                    class="form-check-input"
+                                    type="checkbox"
+                                    role="switch"
+                                >
+                                <label
+                                    class="form-check-label"
+                                    for="av-eco"
+                                >Mettre les animateurs en pause quand personne n'écoute</label>
+                            </div>
+                            <p class="form-text mt-0">
+                                Aucune intervention n'est générée (ni DeepSeek, ni voix) tant qu'il n'y a pas assez
+                                d'auditeurs réels : les robots, les outils de surveillance, les adresses internes et
+                                les connexions trop courtes ne comptent pas. Les morceaux continuent d'être comptés :
+                                dès qu'un auditeur arrive, l'intervention prévue passe au premier moment possible.
+                                Les chroniques ne sont pas concernées.
+                            </p>
+                            <div class="row g-3">
+                                <div class="col-sm-4">
+                                    <label
+                                        class="form-label"
+                                        for="av-eco-min"
+                                    >Auditeurs réels minimum</label>
+                                    <input
+                                        id="av-eco-min"
+                                        v-model.number="settings.economy.min_listeners"
+                                        type="number"
+                                        min="1"
+                                        max="100"
+                                        class="form-control"
+                                        :disabled="!settings.economy.enabled"
+                                    >
+                                </div>
+                                <div class="col-sm-4">
+                                    <label
+                                        class="form-label"
+                                        for="av-eco-sec"
+                                    >Écoute minimale (secondes)</label>
+                                    <input
+                                        id="av-eco-sec"
+                                        v-model.number="settings.economy.min_seconds"
+                                        type="number"
+                                        min="0"
+                                        max="600"
+                                        class="form-control"
+                                        :disabled="!settings.economy.enabled"
+                                    >
+                                </div>
+                                <div class="col-sm-4">
+                                    <label
+                                        class="form-label"
+                                        for="av-eco-grace"
+                                    >Délai avant la pause (minutes)</label>
+                                    <input
+                                        id="av-eco-grace"
+                                        v-model.number="settings.economy.grace_minutes"
+                                        type="number"
+                                        min="0"
+                                        max="120"
+                                        class="form-control"
+                                        :disabled="!settings.economy.enabled"
+                                    >
+                                </div>
+                                <div class="col-md-6">
+                                    <label
+                                        class="form-label"
+                                        for="av-eco-ips"
+                                    >Adresses IP à ignorer</label>
+                                    <textarea
+                                        id="av-eco-ips"
+                                        v-model="settings.economy.ignore_ips"
+                                        class="form-control font-monospace"
+                                        rows="2"
+                                        placeholder="Ex. 203.0.113.7, 198.51.100."
+                                        :disabled="!settings.economy.enabled"
+                                    />
+                                    <div class="form-text">
+                                        Votre propre connexion, un relais, un service de surveillance… Séparez par des
+                                        virgules ; une adresse terminée par un point (198.51.100.) couvre toute la plage.
+                                    </div>
+                                </div>
+                                <div class="col-md-6">
+                                    <label
+                                        class="form-label"
+                                        for="av-eco-agents"
+                                    >Lecteurs à ignorer (identifiant)</label>
+                                    <textarea
+                                        id="av-eco-agents"
+                                        v-model="settings.economy.ignore_agents"
+                                        class="form-control font-monospace"
+                                        rows="2"
+                                        placeholder="Ex. StreamMonitor, MonRelais"
+                                        :disabled="!settings.economy.enabled"
+                                    />
+                                    <div class="form-text">
+                                        Une partie de l'identifiant du lecteur (« user agent ») suffit. Les robots
+                                        connus, curl, ffmpeg et les outils de surveillance courants sont déjà ignorés.
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="form-text">
+                                Le délai avant la pause évite les trous quand un auditeur se reconnecte : après le
+                                départ du dernier auditeur, les interventions continuent encore ce nombre de minutes.
+                                L'état du mode est affiché en haut de la page.
                             </div>
                         </fieldset>
                     </div>
@@ -1769,6 +1894,15 @@ function libraryPage(lib) {
 function libraryEntries(lib) {
     const start = (libraryPage(lib) - 1) * LIBRARY_PER_PAGE;
     return lib.entries.slice(start, start + LIBRARY_PER_PAGE);
+}
+
+/** "14:05" from a Unix timestamp (seconds); with the date if it is not today. */
+function formatClock(ts) {
+    const date = new Date(Number(ts) * 1000);
+    const time = date.toLocaleTimeString("fr-BE", { hour: "2-digit", minute: "2-digit" });
+    return date.toDateString() === new Date().toDateString()
+        ? time
+        : `${date.toLocaleDateString("fr-BE", { day: "numeric", month: "long" })} à ${time}`;
 }
 
 function scrollToTop() {

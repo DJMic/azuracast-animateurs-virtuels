@@ -190,6 +190,16 @@ Chaque intervention coûte un appel à DeepSeek et, surtout, des caractères Ele
 
 La bibliothèque n'est pas concernée par le nettoyage automatique des clips au bout de X jours. Elle se remplit même quand la réutilisation est désactivée : vous pouvez la constituer avant de l'activer.
 
+## Mode économie (depuis la version 1.10.0)
+
+Désactivé par défaut, il se règle dans **Services IA › Mode économie**. Quand il est activé, aucune intervention n'est générée (ni DeepSeek, ni voix, donc aucun crédit dépensé) tant qu'il n'y a pas assez d'auditeurs réels.
+
+- **Auditeurs réels** : les auditeurs connectés connus d'AzuraCast, sans les robots (repérés par AzuraCast ou par leur identifiant : curl, ffmpeg, outils de surveillance…), les adresses internes (réseau local, Docker), les adresses et lecteurs listés dans les réglages, et les connexions plus courtes que l'écoute minimale (15 secondes par défaut).
+- **Délai avant la pause** (5 minutes par défaut) : après le départ du dernier auditeur, les interventions continuent encore ce temps, pour éviter les trous quand quelqu'un se reconnecte.
+- **Pendant la pause**, les morceaux continuent d'être comptés : dès qu'un auditeur arrive, l'intervention prévue passe au premier moment possible. Une heure fixe tombée pendant la pause passe encore si l'écoute reprend dans les 15 minutes.
+- Les **chroniques** ne sont pas concernées, ni les tests et diffusions manuelles.
+- L'état (actif ou en pause, nombre d'auditeurs réels) est affiché en haut de la page ; il est vérifié à chaque morceau et chaque minute.
+
 ## Sauvegarde (depuis la version 1.9.0)
 
 La section **Sauvegarde** du plugin exporte et importe la configuration d'une station.

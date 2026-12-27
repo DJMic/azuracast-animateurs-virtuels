@@ -81,6 +81,8 @@ final class Settings
                 'daily_enabled' => true,
                 'daily_max' => 100,
             ],
+            // No interventions while nobody really listens (off by default).
+            'economy' => Economy::defaults(),
             'retention_days' => 7,
             'hosts' => [],
             'chronicles' => [],
@@ -287,6 +289,7 @@ final class Settings
             'daily_max' => self::int($l['daily_max'] ?? 100, 1, 5000),
         ];
         $out['retention_days'] = self::int($input['retention_days'] ?? 7, 1, 365);
+        $out['economy'] = Economy::validate($input['economy'] ?? []);
 
         $out['hosts'] = [];
         $names = [];

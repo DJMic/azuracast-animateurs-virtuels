@@ -11,9 +11,11 @@ use Plugin\AzuracastAnimateursVirtuels\Service\ChronicleGenerator;
 use Plugin\AzuracastAnimateursVirtuels\Service\ChronicleSettings;
 use Plugin\AzuracastAnimateursVirtuels\Service\Database;
 use Plugin\AzuracastAnimateursVirtuels\Service\Generator;
+use Plugin\AzuracastAnimateursVirtuels\Service\Economy;
 use Plugin\AzuracastAnimateursVirtuels\Service\Jobs;
 use Plugin\AzuracastAnimateursVirtuels\Service\Launcher;
 use Plugin\AzuracastAnimateursVirtuels\Service\MediaLibrary;
+use Plugin\AzuracastAnimateursVirtuels\Service\Settings;
 use Plugin\AzuracastAnimateursVirtuels\Service\Store;
 use Throwable;
 
@@ -29,6 +31,7 @@ final class GenerateTask extends AbstractTask
         private readonly Generator $generator,
         private readonly ChronicleGenerator $chronicles,
         private readonly MediaLibrary $mediaLibrary,
+        private readonly Economy $economy,
         private readonly Launcher $launcher,
         private readonly Jobs $jobs,
         private readonly Store $store,
@@ -98,6 +101,11 @@ final class GenerateTask extends AbstractTask
                 $job = $this->chronicles->queue($station, $chronicle, 'schedule', $slot);
                 $this->launcher->start($stationId, (string)$job['id'], 0);
             }
+        }
+
+        // Economy mode: listeners checked every minute, so that the panel shows an up-to-date state.
+        if (!empty($settings['economy']['enabled']) && Settings::isReady($settings)) {
+            $this->economy->paused($station, $settings);
         }
 
         // Chronicles past their validity without a newer version: out of their playlist.
