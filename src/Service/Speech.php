@@ -58,6 +58,8 @@ final class Speech
     public function speak(Station $station, array $speech, string $text, string $outPath): int
     {
         $stationId = (int)$station->id;
+        // Pronunciation dictionary: only the audio changes, the written text keeps the real words.
+        $text = Pronunciation::apply($text, $speech['pronunciations'] ?? []);
         if ($speech['provider'] === 'voxtral') {
             $characters = $this->voxtral($station, $speech, $text, $outPath);
             $this->countUsage($stationId, $characters);

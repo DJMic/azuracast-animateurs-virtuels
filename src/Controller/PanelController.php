@@ -590,6 +590,41 @@ final class PanelController
         });
     }
 
+    /**
+     * Says a pronunciation of the dictionary (not saved yet) with a host's voice, in a short sentence.
+     * Costs a few dozen characters.
+     */
+    public function tryPronunciationAction(ServerRequest $request, Response $response, array $params): ResponseInterface
+    {
+        return $this->guard($response, function () use ($request, $response): ResponseInterface {
+            $this->verifyCsrf($request);
+            $station = $request->getStation();
+            $body = $this->body($request);
+            $say = trim((string)preg_replace('/\s+/u', ' ', (string)($body['say'] ?? '')));
+            if ($say === '' || mb_strlen($say) > 200 || preg_match('/[\[\]<>]/u', $say)) {
+                throw new InvalidArgumentException('Écrivez d\'abord la prononciation à écouter.');
+            }
+            $settings = $this->store->read($station);
+            $host = Settings::findHost($settings, (string)($body['host_id'] ?? ''))
+                ?? throw new InvalidArgumentException('Choisissez l\'animateur dont la voix doit lire la prononciation.');
+            $speech = Settings::speech($settings, $host)
+                ?? throw new InvalidArgumentException('La voix de « ' . $host['name'] . ' » n\'est pas utilisable (voix, compte ou clé manquants).');
+            $speech['pronunciations'] = [];
+            $this->speech->assertCredits((int)$station->id, $speech);
+
+            $text = 'Écoutez bien : ' . $say . '. Je répète : ' . $say . '.';
+            $path = $this->jobs->dir((int)$station->id, 'tmp') . '/say-' . bin2hex(random_bytes(6)) . '.mp3';
+            try {
+                $this->speech->speak($station, $speech, $text, $path);
+                $audio = 'data:audio/mpeg;base64,' . base64_encode((string)file_get_contents($path));
+            } finally {
+                @unlink($path);
+            }
+
+            return $this->json($response, ['success' => true, 'audio' => $audio]);
+        });
+    }
+
     /** Credits of the ElevenLabs accounts of the station (?refresh=1 to read them again now). */
     public function creditsAction(ServerRequest $request, Response $response, array $params): ResponseInterface
     {

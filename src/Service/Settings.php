@@ -83,6 +83,8 @@ final class Settings
             ],
             // No interventions while nobody really listens (off by default).
             'economy' => Economy::defaults(),
+            // Pronunciation dictionary: [{id, word, say, case_sensitive}], for every voice.
+            'pronunciations' => [],
             'retention_days' => 7,
             'hosts' => [],
             'chronicles' => [],
@@ -290,6 +292,7 @@ final class Settings
         ];
         $out['retention_days'] = self::int($input['retention_days'] ?? 7, 1, 365);
         $out['economy'] = Economy::validate($input['economy'] ?? []);
+        $out['pronunciations'] = Pronunciation::validate($input['pronunciations'] ?? []);
 
         $out['hosts'] = [];
         $names = [];
@@ -581,6 +584,7 @@ final class Settings
     {
         return [
             'provider' => 'elevenlabs',
+            'pronunciations' => is_array($settings['pronunciations'] ?? null) ? $settings['pronunciations'] : [],
             'name' => $name,
             'personality' => $personality,
             'model' => (string)$settings['elevenlabs']['model_id'],
@@ -606,6 +610,7 @@ final class Settings
 
         return [
             'provider' => 'voxtral',
+            'pronunciations' => is_array($settings['pronunciations'] ?? null) ? $settings['pronunciations'] : [],
             'name' => $name,
             'personality' => $personality,
             'model' => (string)($settings['voxtral']['model'] ?? VoxtralVoice::DEFAULT_MODEL),

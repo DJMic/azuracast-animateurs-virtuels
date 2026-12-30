@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 // Standalone tests for the logic that does not need AzuraCast: php tests/run.php
 
-foreach (['Plugin', 'Settings', 'Planner', 'PromptBuilder', 'Shell', 'Mixer', 'Store', 'Jobs', 'Http', 'ElevenLabs', 'Library', 'Credits', 'ClipAnnotations', 'ChronicleSettings', 'Weather', 'Sources', 'VoxtralVoice', 'Voxtral', 'Generator', 'Backup', 'Economy'] as $class) {
+foreach (['Plugin', 'Settings', 'Planner', 'PromptBuilder', 'Shell', 'Mixer', 'Store', 'Jobs', 'Http', 'ElevenLabs', 'Library', 'Credits', 'ClipAnnotations', 'ChronicleSettings', 'Weather', 'Sources', 'VoxtralVoice', 'Voxtral', 'Generator', 'Backup', 'Economy', 'Pronunciation'] as $class) {
     require __DIR__ . '/../src/Service/' . $class . '.php';
 }
 
@@ -22,6 +22,7 @@ use Plugin\AzuracastAnimateursVirtuels\Service\Shell;
 use Plugin\AzuracastAnimateursVirtuels\Service\Sources;
 use Plugin\AzuracastAnimateursVirtuels\Service\Backup;
 use Plugin\AzuracastAnimateursVirtuels\Service\Economy;
+use Plugin\AzuracastAnimateursVirtuels\Service\Pronunciation;
 use Plugin\AzuracastAnimateursVirtuels\Service\Generator;
 use Plugin\AzuracastAnimateursVirtuels\Service\Voxtral;
 use Plugin\AzuracastAnimateursVirtuels\Service\VoxtralVoice;
@@ -313,6 +314,32 @@ check('économie : pause après le délai de grâce', [$p4, $s4['since']], [true
 [$p5] = Economy::decide(1, $s4, ['min_listeners' => 2] + $ecoGrace, $t + 400);
 check('économie : minimum de 2 auditeurs', $p5, true);
 check('économie : dans la sauvegarde', array_key_exists('economy', Backup::export(Settings::defaults(), 'X', '1', 0)['writing']), true);
+
+// --- Pronunciation dictionary -------------------------------------------------------------------
+$dict = Pronunciation::validate([
+    ['word' => 'Stromae', 'say' => 'Stro-maé'],
+    ['word' => 'Spa', 'say' => 'Spâ'],
+    ['word' => 'Spa-Francorchamps', 'say' => 'Spâ-Francor-chan'],
+    ['word' => 'SPA', 'say' => 'S. P. A.', 'case_sensitive' => true],
+    ['word' => 'km/h', 'say' => 'kilomètres-heure'],
+    ['word' => '', 'say' => ''],
+]);
+check('prononciation : lignes vides ignorées', count($dict), 5);
+check('prononciation : mot entier, majuscules indifférentes', Pronunciation::apply('Ce soir, STROMAE et Stromae ! Pas Stromaeland.', $dict), 'Ce soir, Stro-maé et Stro-maé ! Pas Stromaeland.');
+check('prononciation : expression longue d\'abord', Pronunciation::apply('Direction Spa-Francorchamps puis Spa.', $dict), 'Direction Spâ-Francor-chan puis Spâ.');
+check('prononciation : respect des majuscules', Pronunciation::apply('La SPA de Spa.', $dict), 'La S. P. A. de Spâ.');
+check('prononciation : pas dans un autre mot', Pronunciation::apply('Spain, spatial.', $dict), 'Spain, spatial.');
+check('prononciation : signes', Pronunciation::apply('À 50 km/h.', $dict), 'À 50 kilomètres-heure.');
+check('prononciation : balises intactes', Pronunciation::apply('[emotion=happy]Stromae <break time="1s" /> [Spa]', $dict), '[emotion=happy]Stro-maé <break time="1s" /> [Spa]');
+check('prononciation : un seul passage', Pronunciation::apply('Spa', Pronunciation::validate([['word' => 'Spa', 'say' => 'Spa Spa']])), 'Spa Spa');
+check('prononciation : dictionnaire vide', Pronunciation::apply('Stromae', []), 'Stromae');
+throws('prononciation : prononciation manquante', static fn() => Pronunciation::validate([['word' => 'Gand', 'say' => '']]), 'mot et sa prononciation');
+throws('prononciation : doublon', static fn() => Pronunciation::validate([['word' => 'Gand', 'say' => 'Gan'], ['word' => 'gand', 'say' => 'Gan']]), 'deux fois');
+throws('prononciation : crochets refusés', static fn() => Pronunciation::validate([['word' => 'Gand', 'say' => '[Gan]']]), 'pas acceptés');
+$withDict = Settings::defaults();
+$withDict['pronunciations'] = [['word' => 'Stromae', 'say' => 'Stro-maé']];
+check('prononciation : enregistrée et transmise à la voix', Settings::speech(Settings::fromInput(array_replace($vxInput, ['pronunciations' => $withDict['pronunciations']]), []), $vxSaved['hosts'][0])['pronunciations'][0]['say'] ?? null, 'Stro-maé');
+check('prononciation : dans la sauvegarde', Backup::export(Settings::withDefaults($withDict), 'X', '1', 0)['writing']['pronunciations'][0]['word'], 'Stromae');
 
 // --- Credits ----------------------------------------------------------------------------------------
 check('lecture des crédits', ElevenLabs::parseSubscription(['tier' => 'free', 'character_count' => 4230, 'character_limit' => 10000, 'next_character_count_reset_unix' => 1764547200]), ['used' => 4230, 'limit' => 10000, 'reset' => 1764547200, 'tier' => 'free']);

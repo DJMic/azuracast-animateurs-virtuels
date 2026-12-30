@@ -886,6 +886,18 @@
                                 L'état du mode est affiché en haut de la page.
                             </div>
                         </fieldset>
+
+                        <fieldset class="col-12">
+                            <legend class="fs-5">
+                                Prononciation
+                            </legend>
+                            <PronunciationEditor
+                                :list="settings.pronunciations"
+                                :hosts="settings.hosts"
+                                :api="api"
+                                @notice="(n) => (notice = n)"
+                            />
+                        </fieldset>
                     </div>
                 </div>
 
@@ -1802,6 +1814,7 @@ import CreditsBar from "./CreditsBar.vue";
 import BackupPanel from "./BackupPanel.vue";
 import ChroniclesPanel from "./ChroniclesPanel.vue";
 import Pager from "./Pager.vue";
+import PronunciationEditor from "./PronunciationEditor.vue";
 import {
     DEEPSEEK_MODELS, ELEVENLABS_MODELS, KINDS, STATUSES,
     clone, describeSlot, findOverlaps, formatDateTime, formatDuration, formatNumber, formatTimestamp,

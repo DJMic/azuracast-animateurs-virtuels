@@ -200,6 +200,15 @@ Désactivé par défaut, il se règle dans **Services IA › Mode économie**. Q
 - Les **chroniques** ne sont pas concernées, ni les tests et diffusions manuelles.
 - L'état (actif ou en pause, nombre d'auditeurs réels) est affiché en haut de la page ; il est vérifié à chaque morceau et chaque minute.
 
+## Dictionnaire de prononciation (depuis la version 1.11.0)
+
+Dans **Services IA › Prononciation**, ajoutez les mots mal prononcés par les voix, avec leur prononciation écrite « comme ça se dit » : Stromae → Stro-maé, Kortrijk → Kort-reïk, RTBF → R. T. B. F., km/h → kilomètres-heure.
+
+- Le remplacement se fait juste avant la lecture par la voix (ElevenLabs ou Voxtral), pour les interventions comme pour les chroniques et pour tous les animateurs. Le texte écrit (historique, bibliothèque) garde le vrai mot.
+- Seuls les mots entiers sont remplacés (« Spa » ne touche pas « Spain »), les expressions longues avant les courtes. La case **Majuscules** ne remplace que si les majuscules sont identiques (par exemple « SPA » sans toucher « Spa »).
+- Le bouton **Écouter** fait dire la prononciation par la voix de l'animateur choisi (quelques dizaines de caractères facturés).
+- Les clips déjà générés gardent l'ancienne prononciation. Le dictionnaire fait partie de la sauvegarde (réglages généraux).
+
 ## Sauvegarde (depuis la version 1.9.0)
 
 La section **Sauvegarde** du plugin exporte et importe la configuration d'une station.

@@ -1,5 +1,12 @@
 # Changements
 
+## 1.11.0 – 2026-12-30
+
+- **Dictionnaire de prononciation** (Services IA › Prononciation). Chaque mot ou expression est remplacé par sa prononciation écrite « comme ça se dit » juste avant la lecture par la voix, pour ElevenLabs comme pour Voxtral, dans les interventions et les chroniques. Le texte écrit garde le vrai mot.
+  - Mots entiers uniquement, expressions longues d'abord, option « Majuscules » pour distinguer par exemple un sigle d'un nom.
+  - Bouton « Écouter » avec la voix d'un animateur, recherche et pages quand la liste s'allonge.
+  - Inclus dans la sauvegarde (réglages généraux).
+
 ## 1.10.0 – 2026-12-27
 
 - **Mode économie** (désactivé par défaut, dans « Services IA »). Les animateurs se mettent en pause quand personne n'écoute vraiment : aucun appel à DeepSeek ni au service de voix.

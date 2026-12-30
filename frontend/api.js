@@ -50,6 +50,7 @@ export function createApi(base) {
         backupPreview: (backup) => post("/backup/preview", {backup}),
         backupImport: (backup, selection) => post("/backup/import", {backup, selection}),
         backupUndo: () => post("/backup/undo"),
+        tryPronunciation: (say, hostId) => post("/pronunciation/try", {say, host_id: hostId}),
         checkVoxtral: (apiKey) => post("/check/voxtral", {api_key: apiKey}),
         tryVoxtral: (voxtral, apiKey = "") => post("/voxtral/try", {voxtral, api_key: apiKey}),
         runChronicle: (id) => post(`/chronicles/${encodeURIComponent(id)}/run`),

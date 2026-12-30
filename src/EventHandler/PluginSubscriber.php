@@ -65,6 +65,7 @@ final class PluginSubscriber implements EventSubscriberInterface
                 $group->post('/check/elevenlabs', PanelController::class . ':checkElevenLabsAction');
                 $group->post('/check/voxtral', PanelController::class . ':checkVoxtralAction');
                 $group->post('/voxtral/try', PanelController::class . ':tryVoxtralAction');
+                $group->post('/pronunciation/try', PanelController::class . ':tryPronunciationAction');
                 $group->get('/backup/export', PanelController::class . ':backupExportAction');
                 $group->get('/backup/info', PanelController::class . ':backupInfoAction');
                 $group->post('/backup/preview', PanelController::class . ':backupPreviewAction');
