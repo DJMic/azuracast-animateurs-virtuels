@@ -85,6 +85,8 @@ final class Settings
             'economy' => Economy::defaults(),
             // Pronunciation dictionary: [{id, word, say, case_sensitive}], for every voice.
             'pronunciations' => [],
+            // Belgian French: septante, nonante (guideline for DeepSeek + figures written out before the voice).
+            'belgian_french' => false,
             'retention_days' => 7,
             'hosts' => [],
             'chronicles' => [],
@@ -260,6 +262,7 @@ final class Settings
         $out['system_prompt'] = self::text($input['system_prompt'] ?? '', 6000, true) ?: self::DEFAULT_SYSTEM_PROMPT;
         $out['avoid_repeat'] = self::int($input['avoid_repeat'] ?? 3, 0, 10);
         $out['radio_style'] = self::bool($input['radio_style'] ?? true);
+        $out['belgian_french'] = self::bool($input['belgian_french'] ?? false);
 
         $bed = is_array($input['bed'] ?? null) ? $input['bed'] : [];
         $out['bed'] = [
@@ -585,6 +588,7 @@ final class Settings
         return [
             'provider' => 'elevenlabs',
             'pronunciations' => is_array($settings['pronunciations'] ?? null) ? $settings['pronunciations'] : [],
+            'belgian' => !empty($settings['belgian_french']),
             'name' => $name,
             'personality' => $personality,
             'model' => (string)$settings['elevenlabs']['model_id'],
@@ -611,6 +615,7 @@ final class Settings
         return [
             'provider' => 'voxtral',
             'pronunciations' => is_array($settings['pronunciations'] ?? null) ? $settings['pronunciations'] : [],
+            'belgian' => !empty($settings['belgian_french']),
             'name' => $name,
             'personality' => $personality,
             'model' => (string)($settings['voxtral']['model'] ?? VoxtralVoice::DEFAULT_MODEL),

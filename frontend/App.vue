@@ -1254,6 +1254,27 @@
                             </div>
                         </div>
                         <div class="col-12">
+                            <div class="form-check form-switch">
+                                <input
+                                    id="av-belgian"
+                                    v-model="settings.belgian_french"
+                                    class="form-check-input"
+                                    type="checkbox"
+                                    role="switch"
+                                >
+                                <label
+                                    class="form-check-label"
+                                    for="av-belgian"
+                                >Français de Belgique (septante, nonante…) : interventions et chroniques</label>
+                            </div>
+                            <div class="form-text">
+                                DeepSeek reçoit la consigne d'écrire les nombres à la belge. Juste avant la voix, les
+                                nombres restés en chiffres (heures, dates, prix, températures, pourcentages) sont écrits
+                                en toutes lettres à la belge, et les « soixante-dix » ou « quatre-vingt-dix » restants
+                                deviennent « septante » ou « nonante ». Le dictionnaire de prononciation passe ensuite.
+                            </div>
+                        </div>
+                        <div class="col-12">
                             <label
                                 class="form-label"
                                 for="av-system"

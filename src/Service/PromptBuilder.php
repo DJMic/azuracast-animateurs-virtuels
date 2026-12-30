@@ -113,6 +113,9 @@ final class PromptBuilder
         if (!empty($settings['radio_style'])) {
             $system .= "\n\n" . self::radioGuidelines(self::speechModel($settings, $host));
         }
+        if (!empty($settings['belgian_french'])) {
+            $system .= "\n\n" . BelgianFrench::GUIDELINES;
+        }
 
         $personality = trim((string)($host['personality'] ?? ''));
         if ($personality !== '') {
@@ -166,6 +169,9 @@ final class PromptBuilder
         $system = self::fill(self::CHRONICLE_SYSTEM_PROMPT, $variables);
         if (!empty($settings['radio_style'])) {
             $system .= "\n\n" . self::radioGuidelines((string)($voice['model'] ?? $settings['elevenlabs']['model_id'] ?? ''));
+        }
+        if (!empty($settings['belgian_french'])) {
+            $system .= "\n\n" . BelgianFrench::GUIDELINES;
         }
         $style = trim(implode("\n", array_filter([
             trim((string)($voice['personality'] ?? '')),

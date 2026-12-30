@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 // Standalone tests for the logic that does not need AzuraCast: php tests/run.php
 
-foreach (['Plugin', 'Settings', 'Planner', 'PromptBuilder', 'Shell', 'Mixer', 'Store', 'Jobs', 'Http', 'ElevenLabs', 'Library', 'Credits', 'ClipAnnotations', 'ChronicleSettings', 'Weather', 'Sources', 'VoxtralVoice', 'Voxtral', 'Generator', 'Backup', 'Economy', 'Pronunciation'] as $class) {
+foreach (['Plugin', 'Settings', 'Planner', 'PromptBuilder', 'Shell', 'Mixer', 'Store', 'Jobs', 'Http', 'ElevenLabs', 'Library', 'Credits', 'ClipAnnotations', 'ChronicleSettings', 'Weather', 'Sources', 'VoxtralVoice', 'Voxtral', 'Generator', 'Backup', 'Economy', 'Pronunciation', 'BelgianFrench'] as $class) {
     require __DIR__ . '/../src/Service/' . $class . '.php';
 }
 
@@ -21,6 +21,7 @@ use Plugin\AzuracastAnimateursVirtuels\Service\Settings;
 use Plugin\AzuracastAnimateursVirtuels\Service\Shell;
 use Plugin\AzuracastAnimateursVirtuels\Service\Sources;
 use Plugin\AzuracastAnimateursVirtuels\Service\Backup;
+use Plugin\AzuracastAnimateursVirtuels\Service\BelgianFrench;
 use Plugin\AzuracastAnimateursVirtuels\Service\Economy;
 use Plugin\AzuracastAnimateursVirtuels\Service\Pronunciation;
 use Plugin\AzuracastAnimateursVirtuels\Service\Generator;
@@ -562,6 +563,37 @@ check('écriture radio activée par défaut', str_contains(PromptBuilder::messag
 $radio['radio_style'] = false;
 check('écriture radio désactivable', str_contains(PromptBuilder::messages($radio, $lea, $lea['prompts'][0], $vars)[0]['content'], 'Écris pour l\'oreille'), false);
 check('modèle par défaut : Eleven v4', Settings::defaults()['elevenlabs']['model_id'], 'eleven_v4');
+
+// --- Belgian French -------------------------------------------------------------------------------
+check('belge : désactivé par défaut', Settings::defaults()['belgian_french'], false);
+check('belge : pas de consigne par défaut', str_contains(PromptBuilder::messages($radio, $lea, $lea['prompts'][0], $vars)[0]['content'], 'septante'), false);
+$belgian = Settings::fromInput(array_replace($input, ['belgian_french' => true]), []);
+check('belge : enregistré', $belgian['belgian_french'], true);
+check('belge : consigne pour les interventions', str_contains(PromptBuilder::messages($belgian, $lea, $lea['prompts'][0], $vars)[0]['content'], 'nonante (90)'), true);
+check('belge : transmis à la voix', Settings::speech($belgian, $belgian['hosts'][0])['belgian'] ?? null, true);
+check('belge : pas transmis sinon', Settings::speech($radio, $radio['hosts'][0])['belgian'] ?? null, false);
+$numbers = [];
+foreach ([70, 71, 72, 77, 80, 81, 89, 90, 91, 99, 100, 101, 180, 200, 280, 1000, 1995, 2026, 80000, 200000, 1000000, 2000000, 1250000000] as $n) {
+    $numbers[$n] = BelgianFrench::integer($n);
+}
+check('belge : nombres', $numbers, [
+    70 => 'septante', 71 => 'septante et un', 72 => 'septante-deux', 77 => 'septante-sept', 80 => 'quatre-vingts',
+    81 => 'quatre-vingt-un', 89 => 'quatre-vingt-neuf', 90 => 'nonante', 91 => 'nonante et un', 99 => 'nonante-neuf',
+    100 => 'cent', 101 => 'cent un', 180 => 'cent quatre-vingts', 200 => 'deux cents', 280 => 'deux cent quatre-vingts',
+    1000 => 'mille', 1995 => 'mille neuf cent nonante-cinq', 2026 => 'deux mille vingt-six',
+    80000 => 'quatre-vingt mille', 200000 => 'deux cent mille', 1000000 => 'un million', 2000000 => 'deux millions',
+    1250000000 => 'un milliard deux cent cinquante millions',
+]);
+check('belge : ordinaux', [BelgianFrench::ordinal(1), BelgianFrench::ordinal(1, true), BelgianFrench::ordinal(5), BelgianFrench::ordinal(9), BelgianFrench::ordinal(21), BelgianFrench::ordinal(70), BelgianFrench::ordinal(80), BelgianFrench::ordinal(90)], ['premier', 'première', 'cinquième', 'neuvième', 'vingt et unième', 'septantième', 'quatre-vingtième', 'nonantième']);
+check('belge : heures', BelgianFrench::apply('À 14h30, puis 21 h et 8:05, enfin 1h.'), 'À quatorze heures trente, puis vingt et une heures et huit heures cinq, enfin une heure.');
+check('belge : date', BelgianFrench::apply('Le 30/12/2026 et le 1/5.'), 'Le trente décembre deux mille vingt-six et le premier mai.');
+check('belge : prix, pourcentage, degrés', BelgianFrench::apply('3,90 €, 1 €, 12,5 %, -3 °C, 1°C.'), 'trois euros nonante, un euro, douze virgule cinq pour cent, moins trois degrés, un degré.');
+check('belge : scores et milliers', BelgianFrench::apply('Score 90 à 71 devant 70 000 fans et 1.500 visiteurs.'), 'Score nonante à septante et un devant septante mille fans et mille cinq cents visiteurs.');
+check('belge : ordinaux en chiffres', BelgianFrench::apply('Le 1er prix, la 1re et la 2e place.'), 'Le premier prix, la première et la deuxième place.');
+check('belge : formes de France corrigées', BelgianFrench::apply('Quatre-vingt-dix-sept ans, soixante et onze fans, la soixante-dixième fois, quatre-vingts et quatre-vingt-un.'), 'Nonante-sept ans, septante et un fans, la septantième fois, quatre-vingts et quatre-vingt-un.');
+check('belge : mots et numéros intacts', BelgianFrench::apply('MP3, 4G, la 2CV, 0472123456.'), 'MP3, 4G, la 2CV, 0472123456.');
+check('belge : balises intactes', BelgianFrench::apply('[emotion=happy] 90 <break time="1s" />'), '[emotion=happy] nonante <break time="1s" />');
+check('belge : sauvegarde', in_array('belgian_french', array_keys(Backup::export($belgian, 'Radio', '1.12.0', 0)['writing'] ?? []), true), true);
 
 // --- ElevenLabs payload --------------------------------------------------------------------------
 $payload = ElevenLabs::payload(['model_id' => 'eleven_v3', 'language_code' => 'fr'], $lea['voice'], 'Salut');

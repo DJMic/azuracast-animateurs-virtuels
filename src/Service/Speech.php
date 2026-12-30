@@ -59,6 +59,9 @@ final class Speech
     {
         $stationId = (int)$station->id;
         // Pronunciation dictionary: only the audio changes, the written text keeps the real words.
+        if (!empty($speech['belgian'])) {
+            $text = BelgianFrench::apply($text);
+        }
         $text = Pronunciation::apply($text, $speech['pronunciations'] ?? []);
         if ($speech['provider'] === 'voxtral') {
             $characters = $this->voxtral($station, $speech, $text, $outPath);

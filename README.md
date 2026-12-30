@@ -209,6 +209,16 @@ Dans **Services IA › Prononciation**, ajoutez les mots mal prononcés par les 
 - Le bouton **Écouter** fait dire la prononciation par la voix de l'animateur choisi (quelques dizaines de caractères facturés).
 - Les clips déjà générés gardent l'ancienne prononciation. Le dictionnaire fait partie de la sauvegarde (réglages généraux).
 
+## Français de Belgique (depuis la version 1.12.0)
+
+Option désactivée par défaut, dans **Consignes générales › Français de Belgique**. Elle vaut pour tous les animateurs et toutes les chroniques.
+
+- DeepSeek reçoit la consigne d'écrire les nombres en toutes lettres à la belge : septante, nonante (quatre-vingts reste quatre-vingts), et de dire déjeuner, dîner, souper.
+- Juste avant la voix, les nombres restés en chiffres sont écrits à la belge : 14h30 → quatorze heures trente, 30/12/2026 → trente décembre deux mille vingt-six, 3,90 € → trois euros nonante, 12,5 % → douze virgule cinq pour cent, -3 °C → moins trois degrés, 1995 → mille neuf cent nonante-cinq, 2e → deuxième.
+- Les « soixante-dix » et « quatre-vingt-dix » restants deviennent « septante » et « nonante ».
+- Les chiffres collés à des lettres (MP3, 4G) et les longs numéros (téléphone) ne sont pas touchés. Le dictionnaire de prononciation passe ensuite et a le dernier mot.
+- Les clips déjà générés ne changent pas. L'option fait partie de la sauvegarde (réglages généraux).
+
 ## Sauvegarde (depuis la version 1.9.0)
 
 La section **Sauvegarde** du plugin exporte et importe la configuration d'une station.

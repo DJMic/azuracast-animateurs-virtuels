@@ -1,5 +1,12 @@
 # Changements
 
+## 1.12.0 – 2026-12-30
+
+- **Français de Belgique** (désactivé par défaut, dans « Consignes générales »). Pour les interventions et les chroniques :
+  - DeepSeek reçoit la consigne d'écrire les nombres en toutes lettres avec septante et nonante (et déjeuner, dîner, souper).
+  - Juste avant la voix, les nombres restés en chiffres (heures, dates, prix, températures, pourcentages, années, ordinaux) sont écrits en toutes lettres à la belge, et les « soixante-dix » ou « quatre-vingt-dix » restants corrigés.
+  - Inclus dans la sauvegarde (réglages généraux).
+
 ## 1.11.0 – 2026-12-30
 
 - **Dictionnaire de prononciation** (Services IA › Prononciation). Chaque mot ou expression est remplacé par sa prononciation écrite « comme ça se dit » juste avant la lecture par la voix, pour ElevenLabs comme pour Voxtral, dans les interventions et les chroniques. Le texte écrit garde le vrai mot.
