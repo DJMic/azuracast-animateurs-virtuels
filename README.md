@@ -31,6 +31,7 @@ Chaque station reçoit une entrée **« Animateurs virtuels »** dans son menu, 
 - **Suivi des crédits ElevenLabs** de chaque compte : crédits utilisés et restants, date de remise à zéro, estimation de la date d'épuisement au rythme actuel, alerte sous un seuil. Un compte épuisé n'est plus sollicité : ses animateurs puisent dans la bibliothèque si elle est activée. Cette fonction nécessite la permission « User : lecture » sur la clé.
 - **Eleven v4**, le modèle ElevenLabs le plus naturel et expressif, est proposé et recommandé.
 - **Mistral Voxtral** (depuis la version 1.5.0), une autre voix pour les animateurs et les chroniques, facturée à l'usage et sans abonnement. Voir « Mistral Voxtral » plus bas.
+- **Textes BX Info** (depuis la version 1.13.0) : une chronique peut lire tel quel le texte validé par la rédaction dans BX Info, produit dès sa validation. Voir « Textes BX Info » plus bas.
 - **Anti-répétition.** DeepSeek reçoit les dernières interventions de l'animateur pour varier ses formulations.
 - **Bibliothèque de clips réutilisables** (depuis la version 1.1.0) : les voix obtenues avec des prompts « intemporels » sont gardées et rediffusées sur un nouveau fond musical, sans appel aux API. Voir « Bibliothèque » plus bas.
 - **Fond musical réglable :**
@@ -218,6 +219,23 @@ Option désactivée par défaut, dans **Consignes générales › Français de B
 - Les « soixante-dix » et « quatre-vingt-dix » restants deviennent « septante » et « nonante ».
 - Les chiffres collés à des lettres (MP3, 4G) et les longs numéros (téléphone) ne sont pas touchés. Le dictionnaire de prononciation passe ensuite et a le dernier mot.
 - Les clips déjà générés ne changent pas. L'option fait partie de la sauvegarde (réglages généraux).
+
+## Textes BX Info (depuis la version 1.13.0)
+
+[BX Info](https://github.com/DJMic/bxinfo) rédige l'information locale (infotrafic, flash, journal, météo, agenda) et la fait valider par la rédaction. Une chronique dont l'**origine du texte** est *BX Info* lit tel quel le texte validé, sans DeepSeek :
+
+1. Dans BX Info, **Paramètres › Accès AzuraCast** : créez le jeton (affiché une seule fois) et copiez l'adresse.
+2. Ici, **Services IA › BX Info** : collez l'adresse et le jeton, **Vérifier**, puis enregistrez. Le jeton ne permet que de lire les textes validés ; il n'est jamais renvoyé au navigateur et ne fait pas partie de la sauvegarde.
+3. Dans la chronique, onglet *Chronique et voix* : **Origine du texte** = *BX Info*, puis la chronique BX Info. Voix, fond musical, jingles, dossier et playlist se règlent comme pour les autres chroniques.
+4. Programmez les heures de diffusion dans la playlist d'AzuraCast.
+
+Fonctionnement :
+- Chaque minute, le plugin demande à BX Info le texte validé et encore valable de chaque chronique *BX Info*. BX Info n'envoie rien de lui-même.
+- Un nouveau texte (ou une nouvelle version validée) est produit aussitôt : voix, fond musical, jingles, médias, playlist (la version précédente est retirée). Le dictionnaire de prononciation et le français de Belgique s'appliquent comme d'habitude.
+- Juste avant la publication, le plugin redemande le texte à BX Info : s'il a été modifié, n'est plus validé ou si BX Info ne répond pas, rien n'est publié.
+- Sans texte valable (validité réglée dans BX Info dépassée, texte modifié, chronique désactivée), la chronique est retirée de sa playlist. Si BX Info ne répond plus, la version en place reste jusqu'à l'expiration de son texte, puis est retirée. Le réglage « Retirer de la playlist après » et les heures de génération ne servent pas pour ces chroniques.
+- **Générer maintenant** produit le texte valable du moment. L'historique indique « Texte BX Info, validé par … ».
+- Chaque production consomme des caractères du service de voix, mais aucun appel à DeepSeek.
 
 ## Sauvegarde (depuis la version 1.9.0)
 

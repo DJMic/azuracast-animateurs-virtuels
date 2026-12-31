@@ -463,6 +463,62 @@
                             </div>
                         </fieldset>
 
+                        <fieldset class="col-lg-6">
+                            <legend class="fs-5">
+                                BX Info (textes validés par la rédaction)
+                            </legend>
+                            <p class="form-text mt-0">
+                                Pour les chroniques dont l'origine est « BX Info » : le texte validé dans BX Info est lu
+                                tel quel (sans DeepSeek). L'adresse et le jeton se trouvent dans BX Info, Paramètres ›
+                                Accès AzuraCast. Le jeton ne permet que de lire les textes validés.
+                            </p>
+                            <div class="mb-3">
+                                <label
+                                    class="form-label"
+                                    for="av-bx-url"
+                                >Adresse de BX Info</label>
+                                <input
+                                    id="av-bx-url"
+                                    v-model.trim="settings.bxinfo.url"
+                                    type="url"
+                                    class="form-control"
+                                    placeholder="https://bxinfo.exemple.be"
+                                >
+                            </div>
+                            <div class="mb-3">
+                                <label
+                                    class="form-label"
+                                    for="av-bx-key"
+                                >Jeton d'accès</label>
+                                <div class="input-group">
+                                    <input
+                                        id="av-bx-key"
+                                        v-model="settings.bxinfo.api_key"
+                                        type="password"
+                                        class="form-control"
+                                        autocomplete="new-password"
+                                        placeholder="bxi_…"
+                                        @focus="clearMask('bxinfo')"
+                                    >
+                                    <button
+                                        type="button"
+                                        class="btn btn-secondary"
+                                        :disabled="checking === 'bxinfo'"
+                                        @click="checkBxInfo"
+                                    >
+                                        Vérifier
+                                    </button>
+                                </div>
+                                <div
+                                    v-if="settings.bxinfo.api_key_hint"
+                                    class="form-text"
+                                >
+                                    Jeton enregistré ({{ settings.bxinfo.api_key_hint }}). Laissez le champ tel quel pour
+                                    le garder.
+                                </div>
+                            </div>
+                        </fieldset>
+
                         <fieldset class="col-12">
                             <legend class="fs-5">
                                 ElevenLabs (voix)
@@ -2121,6 +2177,18 @@ async function checkVoxtral() {
     checking.value = "voxtral";
     try {
         const result = await api.checkVoxtral(settings.value.voxtral.api_key);
+        notice.value = { type: "success", text: result.message };
+    } catch (error) {
+        notice.value = { type: "error", text: error.message };
+    } finally {
+        checking.value = null;
+    }
+}
+
+async function checkBxInfo() {
+    checking.value = "bxinfo";
+    try {
+        const result = await api.checkBxInfo(settings.value.bxinfo.url, settings.value.bxinfo.api_key);
         notice.value = { type: "success", text: result.message };
     } catch (error) {
         notice.value = { type: "error", text: error.message };

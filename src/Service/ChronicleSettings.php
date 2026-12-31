@@ -26,6 +26,10 @@ final class ChronicleSettings
             'id' => '',
             'name' => '',
             'enabled' => true,
+            // Origin of the text: "sources" (written by DeepSeek from the sources) or "bxinfo" (text
+            // validated in BX Info, read as it is, produced as soon as it is validated).
+            'origin' => 'sources',
+            'bxinfo_chronicle' => '',
             'voice_mode' => 'host',
             'host_id' => '',
             // Own voice: "elevenlabs" (account_id, voice_id, voice) or "voxtral" (voxtral).
@@ -129,8 +133,9 @@ final class ChronicleSettings
      * @param string[] $hostIds    ids of the station's hosts
      * @param string[] $accountIds ids of the station's ElevenLabs accounts
      * @param bool     $voxtral    whether the Mistral key is set
+     * @param bool     $bxinfo     whether the BX Info address and token are set
      */
-    public static function validate(array $in, array $hostIds, array $accountIds, bool $voxtral = false): array
+    public static function validate(array $in, array $hostIds, array $accountIds, bool $voxtral = false, bool $bxinfo = false): array
     {
         $d = self::defaults();
         $name = self::text($in['name'] ?? '', 80);
@@ -146,6 +151,8 @@ final class ChronicleSettings
             'id' => Settings::uid($in['id'] ?? ''),
             'name' => $name,
             'enabled' => $enabled,
+            'origin' => ($in['origin'] ?? 'sources') === 'bxinfo' ? 'bxinfo' : 'sources',
+            'bxinfo_chronicle' => isset(BxInfo::CHRONICLES[(string)($in['bxinfo_chronicle'] ?? '')]) ? (string)$in['bxinfo_chronicle'] : '',
             'voice_mode' => $voiceMode,
             'host_id' => (string)($in['host_id'] ?? ''),
             'provider' => ($in['provider'] ?? 'elevenlabs') === 'voxtral' ? 'voxtral' : 'elevenlabs',
@@ -249,7 +256,14 @@ final class ChronicleSettings
         if (count($out['sources']) > self::MAX_SOURCES) {
             throw new InvalidArgumentException($label . ' : au maximum ' . self::MAX_SOURCES . ' sources.');
         }
-        if ($enabled && $out['sources'] === []) {
+        if ($out['origin'] === 'bxinfo') {
+            if ($enabled && $out['bxinfo_chronicle'] === '') {
+                throw new InvalidArgumentException($label . ' : choisissez la chronique BX Info dont le texte est lu.');
+            }
+            if ($enabled && !$bxinfo) {
+                throw new InvalidArgumentException($label . ' : renseignez l\'adresse et le jeton BX Info (Services IA).');
+            }
+        } elseif ($enabled && $out['sources'] === []) {
             throw new InvalidArgumentException($label . ' : ajoutez au moins une source.');
         }
 
@@ -292,7 +306,7 @@ final class ChronicleSettings
     public static function expired(array $chronicle, array $files, int $now): array
     {
         $hours = (int)($chronicle['valid_hours'] ?? 0);
-        if ($hours <= 0 || empty($chronicle['playlist_id'])) {
+        if ($hours <= 0 || empty($chronicle['playlist_id']) || self::isBxInfo($chronicle)) {
             return [];
         }
         $ids = [];
@@ -305,6 +319,40 @@ final class ChronicleSettings
         return $ids;
     }
 
+    public static function isBxInfo(array $chronicle): bool
+    {
+        return ($chronicle['origin'] ?? 'sources') === 'bxinfo';
+    }
+
+    /**
+     * What to do for a BX Info chronicle after asking BX Info (pure, tested):
+     *  - "produce": a text not produced yet (new text or new revision);
+     *  - "withdraw": no valid text any more (BX Info says so, or BX Info cannot be reached and the
+     *    last text has expired): the versions still in the playlist are taken out;
+     *  - "none": nothing to do.
+     *
+     * @param array|null|false $text  BX Info answer (array = text, null = no valid text, false = not reachable)
+     * @param array            $state ['key' => last text produced, 'expires_at' => its expiry, 'withdrawn' => bool]
+     */
+    public static function bxInfoAction(array|null|false $text, array $state, int $now): string
+    {
+        if (is_array($text)) {
+            if ($text['expire_le'] <= $now) {
+                return empty($state['withdrawn']) && ($state['key'] ?? '') !== '' ? 'withdraw' : 'none';
+            }
+
+            return BxInfo::key($text) !== ($state['key'] ?? '') ? 'produce' : 'none';
+        }
+        if (!empty($state['withdrawn']) || ($state['key'] ?? '') === '') {
+            return 'none';
+        }
+        if ($text === null || (int)($state['expires_at'] ?? 0) <= $now) {
+            return 'withdraw';
+        }
+
+        return 'none';
+    }
+
     /**
      * Scheduled generation due at $local (station time): the slot "Y-m-d H:i" or null.
      * A time is still generated up to 30 minutes late (server restart…), never twice.
@@ -313,8 +361,8 @@ final class ChronicleSettings
      */
     public static function dueSlot(array $chronicle, \DateTimeImmutable $local, array $done): ?string
     {
-        if (empty($chronicle['enabled'])) {
-            return null;
+        if (empty($chronicle['enabled']) || self::isBxInfo($chronicle)) {
+            return null; // a BX Info chronicle is produced as soon as its text is validated
         }
         foreach ([0, -1] as $offset) {
             $day = $local->setTime(0, 0)->modify($offset . ' day');

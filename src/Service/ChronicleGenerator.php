@@ -17,6 +17,10 @@ use Throwable;
  *
  * If no source can be read, or if DeepSeek finds nothing usable in them, nothing is published:
  * the previous version stays in the playlist.
+ *
+ * A « BX Info » chronicle skips the sources and DeepSeek: the text validated in BX Info is read as
+ * it is, and BX Info is asked again just before publishing (a text changed or unvalidated in the
+ * meantime is never published).
  */
 final class ChronicleGenerator
 {
@@ -24,6 +28,7 @@ final class ChronicleGenerator
         private readonly Store $store,
         private readonly Jobs $jobs,
         private readonly Sources $sources,
+        private readonly BxInfo $bxInfo,
         private readonly DeepSeek $deepSeek,
         private readonly Speech $speech,
         private readonly Generator $generator,
@@ -34,8 +39,11 @@ final class ChronicleGenerator
     ) {
     }
 
-    /** Creates a pending run for a chronicle (manual or scheduled). */
-    public function queue(Station $station, array $chronicle, string $trigger, ?string $slot = null): array
+    /**
+     * Creates a pending run for a chronicle (manual, scheduled, or "bxinfo": a newly validated text,
+     * given in $bxText).
+     */
+    public function queue(Station $station, array $chronicle, string $trigger, ?string $slot = null, ?array $bxText = null): array
     {
         $now = new DateTimeImmutable('now', $station->getTimezoneObject());
 
@@ -44,10 +52,31 @@ final class ChronicleGenerator
             'chronicle_id' => $chronicle['id'],
             'chronicle_name' => $chronicle['name'],
             'host_name' => $chronicle['name'],
-            'prompt_name' => $trigger === 'manual' ? 'Génération manuelle' : 'Planifiée (' . substr((string)$slot, 11) . ')',
+            'prompt_name' => match ($trigger) {
+                'manual' => 'Génération manuelle',
+                'bxinfo' => self::bxInfoLabel($bxText ?? []),
+                default => 'Planifiée (' . substr((string)$slot, 11) . ')',
+            },
             'trigger' => $trigger,
             'slot' => $slot,
+            'bxinfo' => $bxText,
         ]);
+    }
+
+    /** "Texte BX Info validé par X" (history). */
+    public static function bxInfoLabel(array $text): string
+    {
+        return 'Texte BX Info' . (($text['valide_par'] ?? '') !== '' ? ', validé par ' . $text['valide_par'] : '');
+    }
+
+    /** Remembers the BX Info text produced for a chronicle (checked every minute by GenerateTask). */
+    public function rememberBxInfo(int $stationId, string $chronicleId, array $text): void
+    {
+        $this->jobs->updateState($stationId, static function (array $state) use ($chronicleId, $text): array {
+            $state['bxinfo'][$chronicleId] = ['key' => BxInfo::key($text), 'expires_at' => $text['expire_le'], 'withdrawn' => false];
+
+            return $state;
+        });
     }
 
     /**
@@ -98,16 +127,51 @@ final class ChronicleGenerator
         }
         $voice = ChronicleSettings::voice($settings, $chronicle)
             ?? throw new RuntimeException('Voix de la chronique introuvable (animateur, compte ElevenLabs, clé Mistral ou voix).');
-        if ($settings['deepseek']['api_key'] === '') {
+        $bx = ChronicleSettings::isBxInfo($chronicle);
+        if (!$bx && $settings['deepseek']['api_key'] === '') {
             throw new RuntimeException('Clé API DeepSeek manquante.');
         }
         $job['provider'] = $voice['provider'];
         $job['account_id'] = $voice['account']['id'] ?? '';
         $job['account_name'] = $voice['account']['name'] ?? 'Mistral Voxtral';
         $this->speech->assertCredits($stationId, $voice);
-
-        // 1. Sources
         $now = new DateTimeImmutable('now', $station->getTimezoneObject());
+        $variables = PromptBuilder::variables(
+            ['name' => $voice['name'], 'target_seconds' => $chronicle['target_seconds']],
+            $station->name,
+            $settings['language'],
+            $now
+        ) + ['chronique' => $chronicle['name']];
+
+        if ($bx) {
+            // 1–2. Text validated in BX Info, read as it is (the newest one for a manual run).
+            $bxText = is_array($job['bxinfo'] ?? null) ? $job['bxinfo'] : $this->bxInfo->current($settings, (string)$chronicle['bxinfo_chronicle']);
+            if ($bxText === null) {
+                throw new RuntimeException('Aucun texte validé et encore valable dans BX Info pour cette chronique.');
+            }
+            if (empty($job['bxinfo'])) {
+                $this->rememberBxInfo($stationId, (string)$chronicle['id'], $bxText);
+                $job['bxinfo'] = $bxText;
+                $job['prompt_name'] .= ' — ' . self::bxInfoLabel($bxText);
+            }
+            $text = PromptBuilder::clean($bxText['texte'], $voice['model'], 9000);
+            if (mb_strlen($text) < 20) {
+                throw new RuntimeException('Le texte BX Info est trop court.');
+            }
+            $job['text'] = $text;
+            $job['tokens'] = 0;
+            $this->jobs->save($stationId, $job);
+        } else {
+            [$job, $text] = $this->write($station, $settings, $chronicle, $voice, $variables, $job, $now);
+        }
+
+        return $this->speakAndPublish($station, $settings, $chronicle, $voice, $variables, $job, $text, $now);
+    }
+
+    /** 1. Sources, 2. text written by DeepSeek. */
+    private function write(Station $station, array $settings, array $chronicle, array $voice, array $variables, array $job, DateTimeImmutable $now): array
+    {
+        $stationId = (int)$station->id;
         $read = $this->sources->readAll($chronicle, $now);
         $job['sources'] = array_map(static fn(array $s): array => [
             'label' => $s['label'],
@@ -127,12 +191,6 @@ final class ChronicleGenerator
         $this->jobs->save($stationId, $job);
 
         // 2. Text
-        $variables = PromptBuilder::variables(
-            ['name' => $voice['name'], 'target_seconds' => $chronicle['target_seconds']],
-            $station->name,
-            $settings['language'],
-            $now
-        ) + ['chronique' => $chronicle['name']];
         $messages = PromptBuilder::chronicleMessages($settings, $chronicle, $voice, $variables, $read);
         $config = $settings['deepseek'];
         $config['max_tokens'] = max((int)$config['max_tokens'], (int)ceil((int)$variables['mots'] * 2.5) + 300);
@@ -148,6 +206,14 @@ final class ChronicleGenerator
         $job['text'] = $text;
         $job['tokens'] = $answer['tokens'];
         $this->jobs->save($stationId, $job);
+
+        return [$job, $text];
+    }
+
+    /** 3. Voice, 4. music bed and jingles, 5. media library and playlist. */
+    private function speakAndPublish(Station $station, array $settings, array $chronicle, array $voice, array $variables, array $job, string $text, DateTimeImmutable $now): array
+    {
+        $stationId = (int)$station->id;
 
         // 3. Voice
         $this->speech->assertCredits($stationId, $voice, mb_strlen($text));
@@ -184,7 +250,19 @@ final class ChronicleGenerator
             }
             $job['duration'] = round($duration, 2);
 
-            // 5. Media library and playlist
+            // 5. Media library and playlist. A BX Info text must still be the validated one.
+            if (is_array($job['bxinfo'] ?? null)) {
+                try {
+                    $still = $this->bxInfo->current($settings, (string)$chronicle['bxinfo_chronicle']);
+                } catch (Throwable $e) {
+                    throw new RuntimeException('BX Info injoignable juste avant la publication (' . $e->getMessage()
+                        . ') : rien n\'est publié tant que la validation du texte ne peut pas être confirmée.');
+                }
+                if ($still === null || BxInfo::key($still) !== BxInfo::key($job['bxinfo'])) {
+                    throw new RuntimeException('Le texte a été modifié ou n\'est plus validé dans BX Info pendant la production : '
+                        . 'rien n\'est publié.');
+                }
+            }
             $published = $this->media->publish($station, $chronicle, $files[2], ChronicleSettings::fileName($chronicle['name'], $now));
             $job['media_path'] = $published['path'];
             $job['media_id'] = $published['media_id'];

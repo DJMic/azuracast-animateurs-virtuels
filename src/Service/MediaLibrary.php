@@ -152,8 +152,37 @@ final class MediaLibrary
      */
     public function withdrawExpired(Station $station, array $chronicle, int $now): array
     {
+        return $this->withdraw($station, $chronicle, $now, ChronicleSettings::expired($chronicle, $this->registry($station, (string)$chronicle['id']), $now));
+    }
+
+    /**
+     * Takes every version still in the playlist out of it (BX Info chronicle without a valid text).
+     *
+     * @return array<int, array{path: string, created_at: int}> versions taken out of the playlist
+     */
+    public function withdrawAll(Station $station, array $chronicle, int $now): array
+    {
+        if (empty($chronicle['playlist_id'])) {
+            return [];
+        }
+        $ids = [];
+        foreach ($this->registry($station, (string)$chronicle['id']) as $file) {
+            if (empty($file['withdrawn_at'])) {
+                $ids[] = (int)$file['media_id'];
+            }
+        }
+
+        return $this->withdraw($station, $chronicle, $now, $ids);
+    }
+
+    /**
+     * @param int[] $expired media ids to take out of the playlist
+     *
+     * @return array<int, array{path: string, created_at: int}>
+     */
+    private function withdraw(Station $station, array $chronicle, int $now, array $expired): array
+    {
         $chronicleId = (string)$chronicle['id'];
-        $expired = ChronicleSettings::expired($chronicle, $this->registry($station, $chronicleId), $now);
         if ($expired === []) {
             return [];
         }

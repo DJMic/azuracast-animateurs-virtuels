@@ -17,6 +17,7 @@ use App\Radio\Backend\Liquidsoap\ConfigWriter;
 use App\Radio\Enums\LiquidsoapQueues;
 use DateTimeImmutable;
 use InvalidArgumentException;
+use Plugin\AzuracastAnimateursVirtuels\Service\BxInfo;
 use Plugin\AzuracastAnimateursVirtuels\Service\ChronicleGenerator;
 use Plugin\AzuracastAnimateursVirtuels\Service\ChronicleSettings;
 use Plugin\AzuracastAnimateursVirtuels\Service\ClipAnnotations;
@@ -56,6 +57,7 @@ final class PanelController
         private readonly ChronicleGenerator $chronicles,
         private readonly MediaLibrary $mediaLibrary,
         private readonly Sources $sources,
+        private readonly BxInfo $bxInfo,
         private readonly Weather $weather,
         private readonly Launcher $launcher,
         private readonly DeepSeek $deepSeek,
@@ -474,6 +476,26 @@ final class PanelController
                     . ($result['balance'] !== '' ? ' Solde : ' . $result['balance'] . '.' : '')
                     . ($result['models'] !== [] ? ' Modèles disponibles : ' . implode(', ', $result['models']) . '.' : ''),
                 'models' => $result['models'],
+            ]);
+        });
+    }
+
+    /** Checks the BX Info address and token (typed in the form, or saved). */
+    public function checkBxInfoAction(ServerRequest $request, Response $response, array $params): ResponseInterface
+    {
+        return $this->guard($response, function () use ($request, $response): ResponseInterface {
+            $this->verifyCsrf($request);
+            $url = BxInfo::url($this->body($request)['url'] ?? '');
+            if ($url === '') {
+                throw new InvalidArgumentException('Saisissez d\'abord l\'adresse de BX Info.');
+            }
+            $result = $this->bxInfo->check($url, $this->key($request, 'bxinfo'));
+            $names = array_map(static fn(array $c): string => $c['name'] . ($c['enabled'] ? '' : ' (désactivée)'), $result['chronicles']);
+
+            return $this->json($response, [
+                'success' => true,
+                'message' => 'BX Info répond' . ($result['version'] !== '' ? ' (version ' . $result['version'] . ')' : '')
+                    . ' et accepte le jeton. Chroniques : ' . implode(', ', $names) . '.',
             ]);
         });
     }
@@ -1019,9 +1041,11 @@ final class PanelController
         }
         $saved = $this->store->read($request->getStation())[$service]['api_key'];
         if ($saved === '') {
-            throw new InvalidArgumentException($service === 'voxtral'
-                ? 'Saisissez d\'abord la clé API Mistral (onglet « Services IA »).'
-                : 'Saisissez d\'abord la clé API.');
+            throw new InvalidArgumentException(match ($service) {
+                'voxtral' => 'Saisissez d\'abord la clé API Mistral (onglet « Services IA »).',
+                'bxinfo' => 'Saisissez d\'abord le jeton BX Info (créé dans BX Info, Paramètres › Accès AzuraCast).',
+                default => 'Saisissez d\'abord la clé API.',
+            });
         }
 
         return $saved;

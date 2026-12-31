@@ -286,6 +286,10 @@ final class Backup
             } else {
                 $disabled = self::disableIfNoService($chronicle, $hasAccounts, $hasVoxtral);
             }
+            if (ChronicleSettings::isBxInfo($chronicle) && !BxInfo::isConfigured($input) && !empty($chronicle['enabled'])) {
+                $chronicle['enabled'] = false;
+                $disabled .= ($disabled !== '' ? ', ' : '') . 'adresse et jeton BX Info absents sur cette station';
+            }
             if ($position === null || $position === false) {
                 $input['chronicles'][] = $chronicle;
             } else {

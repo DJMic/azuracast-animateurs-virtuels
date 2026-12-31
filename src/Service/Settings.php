@@ -54,6 +54,11 @@ final class Settings
                 'api_key' => '',
                 'model' => VoxtralVoice::DEFAULT_MODEL,
             ],
+            // BX Info: texts written and validated by the newsroom, read as they are (chronicles « BX Info »).
+            'bxinfo' => [
+                'url' => '',
+                'api_key' => '',
+            ],
             'system_prompt' => self::DEFAULT_SYSTEM_PROMPT,
             'radio_style' => true,
             'avoid_repeat' => 3,
@@ -259,6 +264,12 @@ final class Settings
             throw new InvalidArgumentException('Modèle Voxtral invalide (exemple : ' . VoxtralVoice::DEFAULT_MODEL . ').');
         }
 
+        $bx = is_array($input['bxinfo'] ?? null) ? $input['bxinfo'] : [];
+        $out['bxinfo'] = [
+            'url' => BxInfo::url($bx['url'] ?? ''),
+            'api_key' => self::secret($bx, (string)$current['bxinfo']['api_key']),
+        ];
+
         $out['system_prompt'] = self::text($input['system_prompt'] ?? '', 6000, true) ?: self::DEFAULT_SYSTEM_PROMPT;
         $out['avoid_repeat'] = self::int($input['avoid_repeat'] ?? 3, 0, 10);
         $out['radio_style'] = self::bool($input['radio_style'] ?? true);
@@ -347,7 +358,8 @@ final class Settings
                 is_array($chronicle) ? $chronicle : [],
                 $hostIds,
                 $accountIds,
-                $out['voxtral']['api_key'] !== ''
+                $out['voxtral']['api_key'] !== '',
+                $out['bxinfo']['url'] !== '' && $out['bxinfo']['api_key'] !== ''
             );
             $key = mb_strtolower($chronicle['name']);
             if (isset($chronicleNames[$key])) {
@@ -533,6 +545,9 @@ final class Settings
         $key = (string)$settings['voxtral']['api_key'];
         $settings['voxtral']['api_key'] = $key !== '' ? self::MASK : '';
         $settings['voxtral']['api_key_hint'] = $key !== '' ? '…' . mb_substr($key, -4) : '';
+        $key = (string)$settings['bxinfo']['api_key'];
+        $settings['bxinfo']['api_key'] = $key !== '' ? self::MASK : '';
+        $settings['bxinfo']['api_key_hint'] = $key !== '' ? '…' . mb_substr($key, -4) : '';
 
         return $settings;
     }

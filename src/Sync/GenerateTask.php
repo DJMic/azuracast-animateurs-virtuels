@@ -7,6 +7,7 @@ namespace Plugin\AzuracastAnimateursVirtuels\Sync;
 use App\Entity\Station;
 use App\Sync\Task\AbstractTask;
 use DateTimeImmutable;
+use Plugin\AzuracastAnimateursVirtuels\Service\BxInfo;
 use Plugin\AzuracastAnimateursVirtuels\Service\ChronicleGenerator;
 use Plugin\AzuracastAnimateursVirtuels\Service\ChronicleSettings;
 use Plugin\AzuracastAnimateursVirtuels\Service\Database;
@@ -23,6 +24,8 @@ use Throwable;
  * Every minute (AzuraCast synchronization):
  *  - generates the queued interventions that were not generated right away;
  *  - takes out of their playlist the chronicles whose validity has passed;
+ *  - asks BX Info for the validated text of each « BX Info » chronicle: a new text is produced at
+ *    once, and without a valid text the chronicle is taken out of its playlist;
  *  - once an hour, deletes clips and history older than the retention period.
  */
 final class GenerateTask extends AbstractTask
@@ -30,6 +33,7 @@ final class GenerateTask extends AbstractTask
     public function __construct(
         private readonly Generator $generator,
         private readonly ChronicleGenerator $chronicles,
+        private readonly BxInfo $bxInfo,
         private readonly MediaLibrary $mediaLibrary,
         private readonly Economy $economy,
         private readonly Launcher $launcher,
@@ -75,6 +79,58 @@ final class GenerateTask extends AbstractTask
         $this->database->recover();
     }
 
+    private function checkBxInfo(Station $station, array $settings, array $chronicle, DateTimeImmutable $now): void
+    {
+        $stationId = (int)$station->id;
+        $id = (string)$chronicle['id'];
+        $state = $this->jobs->readState($stationId)['bxinfo'][$id] ?? [];
+        try {
+            $text = $this->bxInfo->current($settings, (string)$chronicle['bxinfo_chronicle']);
+            $error = '';
+        } catch (Throwable $e) {
+            $text = false;
+            $error = $e->getMessage();
+        }
+        if ($error !== ($state['error'] ?? '')) {
+            if ($error !== '') { // logged once, not every minute
+                $this->logger->warning('Animateurs virtuels : BX Info (chronique « ' . $chronicle['name'] . ' ») : ' . $error);
+            }
+            $this->jobs->updateState($stationId, static function (array $s) use ($id, $error): array {
+                $s['bxinfo'][$id]['error'] = $error;
+
+                return $s;
+            });
+        }
+
+        $action = ChronicleSettings::bxInfoAction($text, $state, $now->getTimestamp());
+        if ($action === 'produce' && is_array($text)) {
+            $this->chronicles->rememberBxInfo($stationId, $id, $text);
+            $job = $this->chronicles->queue($station, $chronicle, 'bxinfo', null, $text);
+            $this->launcher->start($stationId, (string)$job['id'], 0);
+        } elseif ($action === 'withdraw') {
+            $withdrawn = $this->mediaLibrary->withdrawAll($station, $chronicle, $now->getTimestamp());
+            $this->jobs->updateState($stationId, static function (array $s) use ($id): array {
+                $s['bxinfo'][$id]['withdrawn'] = true;
+
+                return $s;
+            });
+            foreach ($withdrawn as $version) {
+                $this->jobs->create($stationId, $now, [
+                    'kind' => 'chronicle',
+                    'status' => 'withdrawn',
+                    'chronicle_id' => $id,
+                    'chronicle_name' => $chronicle['name'],
+                    'host_name' => $chronicle['name'],
+                    'prompt_name' => 'Plus de texte valable dans BX Info',
+                    'library_note' => 'Version du ' . $now->setTimestamp($version['created_at'])->format('d/m/Y à H:i')
+                        . ' (' . basename($version['path']) . ') retirée de sa playlist : '
+                        . ($text === false ? 'BX Info est injoignable et le texte a expiré.' : 'le texte a expiré, a été modifié ou n\'est plus validé dans BX Info.')
+                        . ' Le fichier reste dans les médias.',
+                ]);
+            }
+        }
+    }
+
     private function processStation(Station $station): void
     {
         $stationId = (int)$station->id;
@@ -100,6 +156,15 @@ final class GenerateTask extends AbstractTask
             if ($slot !== null) {
                 $job = $this->chronicles->queue($station, $chronicle, 'schedule', $slot);
                 $this->launcher->start($stationId, (string)$job['id'], 0);
+            }
+        }
+
+        // BX Info chronicles: produced as soon as their text is validated, withdrawn without a valid text.
+        if (BxInfo::isConfigured($settings)) {
+            foreach ($settings['chronicles'] as $chronicle) {
+                if (!empty($chronicle['enabled']) && ChronicleSettings::isBxInfo($chronicle) && $chronicle['bxinfo_chronicle'] !== '') {
+                    $this->checkBxInfo($station, $settings, $chronicle, $now);
+                }
             }
         }
 

@@ -1,5 +1,15 @@
 # Changements
 
+## 1.13.0 – 2026-12-31
+
+- **Textes BX Info.** Nouvelle « Origine du texte » pour les chroniques : *Sources + DeepSeek* (comme avant) ou *BX Info*. Avec *BX Info* :
+  - le texte validé par la rédaction dans BX Info est lu tel quel, sans sources ni DeepSeek (la clé DeepSeek n'est pas nécessaire) ;
+  - le plugin demande chaque minute le texte valable de chaque chronique et le produit dès qu'il est validé ou revalidé ; il vérifie juste avant la publication que le texte n'a pas changé ;
+  - sans texte valable (expiré, modifié, plus validé), la chronique est retirée de sa playlist ; si BX Info ne répond plus, la version en place reste jusqu'à l'expiration de son texte ;
+  - l'historique indique « Texte BX Info, validé par … ».
+- **Services IA › BX Info** : adresse et jeton d'accès (créé dans BX Info, lecture seule), bouton « Vérifier ». Le jeton n'est jamais renvoyé au navigateur ni exporté.
+- Import d'une sauvegarde : une chronique *BX Info* est importée désactivée si la station n'a pas d'adresse et de jeton BX Info.
+
 ## 1.12.0 – 2026-12-30
 
 - **Français de Belgique** (désactivé par défaut, dans « Consignes générales »). Pour les interventions et les chroniques :

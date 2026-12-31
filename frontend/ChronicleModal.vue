@@ -84,7 +84,68 @@
                                     <label
                                         class="form-check-label"
                                         for="av-c-enabled"
-                                    >Chronique active (générée aux heures prévues)</label>
+                                    >{{ form.origin === 'bxinfo' ? 'Chronique active (produite dès que le texte est validé)' : 'Chronique active (générée aux heures prévues)' }}</label>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <label
+                                    class="form-label"
+                                    for="av-c-origin"
+                                >Origine du texte</label>
+                                <select
+                                    id="av-c-origin"
+                                    v-model="form.origin"
+                                    class="form-select"
+                                >
+                                    <option value="sources">
+                                        Sources + DeepSeek (écrit par le plugin)
+                                    </option>
+                                    <option value="bxinfo">
+                                        BX Info (texte validé par la rédaction)
+                                    </option>
+                                </select>
+                            </div>
+                            <div
+                                v-if="form.origin === 'bxinfo'"
+                                class="col-md-6"
+                            >
+                                <label
+                                    class="form-label"
+                                    for="av-c-bxchron"
+                                >Chronique BX Info</label>
+                                <select
+                                    id="av-c-bxchron"
+                                    v-model="form.bxinfo_chronicle"
+                                    class="form-select"
+                                >
+                                    <option value="">
+                                        — Choisir —
+                                    </option>
+                                    <option
+                                        v-for="c in BXINFO_CHRONICLES"
+                                        :key="c.id"
+                                        :value="c.id"
+                                    >
+                                        {{ c.name }}
+                                    </option>
+                                </select>
+                            </div>
+                            <div
+                                v-if="form.origin === 'bxinfo'"
+                                class="col-12"
+                            >
+                                <div
+                                    class="alert mb-0"
+                                    :class="bxInfoReady ? 'alert-info' : 'alert-warning'"
+                                >
+                                    <template v-if="!bxInfoReady">
+                                        Renseignez d'abord l'adresse et le jeton BX Info dans l'onglet « Services IA ».
+                                    </template>
+                                    Le plugin demande chaque minute à BX Info le texte validé et encore valable de cette
+                                    chronique. Un nouveau texte (ou une nouvelle version validée) est lu tel quel, sans
+                                    DeepSeek, puis mixé et placé dans la playlist. Sans texte valable (expiré, modifié ou
+                                    plus validé), la chronique est retirée de la playlist. Les horaires de diffusion se
+                                    règlent dans la programmation de la playlist d'AzuraCast.
                                 </div>
                             </div>
                             <div class="col-md-6">
@@ -459,6 +520,15 @@
 
                     <!-- Texte -->
                     <div v-show="tab === 'text'">
+                        <p
+                            v-if="form.origin === 'bxinfo'"
+                            class="text-body-secondary"
+                        >
+                            Le texte vient de BX Info, tel qu'il a été validé par la rédaction : il n'est pas réécrit.
+                            Le dictionnaire de prononciation et le français de Belgique (Services IA, Consignes
+                            générales) s'appliquent juste avant la voix.
+                        </p>
+                        <template v-else>
                         <label
                             class="form-label"
                             for="av-c-prompt"
@@ -476,6 +546,7 @@
                             {mots}. DeepSeek reçoit aussi la date du jour, les règles « n'inventer rien » et, si l'option
                             est active, l'écriture radio.
                         </div>
+                        </template>
                         <div class="row g-3">
                             <div class="col-md-6">
                                 <label
@@ -689,7 +760,20 @@
                                     0 = ne jamais supprimer. La version la plus récente n'est jamais supprimée.
                                 </div>
                             </div>
-                            <div class="col-md-6">
+                            <div
+                                v-if="form.origin === 'bxinfo'"
+                                class="col-12"
+                            >
+                                <div class="alert alert-info mb-0">
+                                    Texte BX Info : la chronique est produite dès que son texte est validé dans BX Info, et
+                                    retirée de la playlist quand il n'est plus valable (durée de validité réglée dans BX
+                                    Info). Programmez les heures de diffusion dans la playlist d'AzuraCast.
+                                </div>
+                            </div>
+                            <div
+                                v-if="form.origin !== 'bxinfo'"
+                                class="col-md-6"
+                            >
                                 <label
                                     class="form-label"
                                     for="av-c-valid"
@@ -710,7 +794,10 @@
                                     quotidien, 3 pour un point trafic. 0 = jamais. Le fichier reste dans les médias.
                                 </div>
                             </div>
-                            <div class="col-12">
+                            <div
+                                v-if="form.origin !== 'bxinfo'"
+                                class="col-12"
+                            >
                                 <div class="form-label">
                                     Générer automatiquement
                                 </div>
@@ -827,7 +914,14 @@ const props = defineProps({
 });
 const emit = defineEmits(["close"]);
 
-const tabs = [
+const BXINFO_CHRONICLES = [
+    { id: "infotrafic", name: "Infotrafic" },
+    { id: "flash", name: "Flash info" },
+    { id: "journal", name: "Journal" },
+    { id: "meteo", name: "Météo" },
+    { id: "agenda", name: "Agenda" },
+];
+const allTabs = [
     { key: "general", label: "Chronique et voix" },
     { key: "sources", label: "Sources" },
     { key: "text", label: "Texte" },
@@ -843,6 +937,10 @@ const sliders = [
 ];
 
 const form = reactive(clone(props.chronicle));
+form.origin = form.origin === "bxinfo" ? "bxinfo" : "sources";
+form.bxinfo_chronicle = form.bxinfo_chronicle || "";
+const tabs = computed(() => allTabs.filter((t) => t.key !== "sources" || form.origin !== "bxinfo"));
+const bxInfoReady = computed(() => !!(props.settings.bxinfo?.url && props.settings.bxinfo?.api_key));
 form.sound = {
     duck_db: 15, bed_gain_db: 0, intro: 3, outro: 3, fade_in: 1, fade_out: 2, ramp: 0.8,
     random_start: false, normalize: true, lufs: -14, bitrate: 192, ...(form.sound || {}),

@@ -44,6 +44,7 @@ export function createApi(base) {
         test: (hostId, promptId = "") => post("/test", {host_id: hostId, prompt_id: promptId}),
         broadcast: (jobId) => post(`/broadcast/${encodeURIComponent(jobId)}`),
         checkDeepSeek: (apiKey) => post("/check/deepseek", {api_key: apiKey}),
+        checkBxInfo: (url, apiKey) => post("/check/bxinfo", {url, api_key: apiKey}),
         checkElevenLabs: (apiKey, voiceId, accountId = "") => post("/check/elevenlabs", {api_key: apiKey, voice_id: voiceId, account_id: accountId}),
         backupExport: () => request("/backup/export"),
         backupInfo: () => request("/backup/info"),

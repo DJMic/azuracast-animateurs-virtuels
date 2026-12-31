@@ -6,6 +6,8 @@
             <strong>médias</strong> de la station. Elle remplace la version précédente dans la playlist choisie : la
             diffusion se programme ensuite avec le planificateur de playlists d'AzuraCast. Chaque chronique a son propre
             fond musical (un fichier des médias) et ses propres réglages de son.
+            Une chronique peut aussi lire tel quel le texte validé dans <strong>BX Info</strong> (origine « BX Info ») :
+            elle est alors produite dès la validation et retirée de la playlist quand le texte n'est plus valable.
         </p>
         <div class="buttons mb-3">
             <button
@@ -53,12 +55,13 @@
                                 >Désactivée</span>
                             </h5>
                             <small class="text-body-secondary">
-                                Voix : {{ voiceLabel(chronicle) }} · {{ chronicle.sources.length }} source(s) ·
-                                environ {{ chronicle.target_seconds }} s
+                                Voix : {{ voiceLabel(chronicle) }} ·
+                                <template v-if="chronicle.origin === 'bxinfo'">texte BX Info ({{ BXINFO_NAMES[chronicle.bxinfo_chronicle] || '?' }})</template>
+                                <template v-else>{{ chronicle.sources.length }} source(s) · environ {{ chronicle.target_seconds }} s</template>
                             </small>
                         </td>
                         <td class="small">
-                            {{ describeSchedule(chronicle.schedule) }}
+                            {{ chronicle.origin === 'bxinfo' ? 'Dès la validation dans BX Info' : describeSchedule(chronicle.schedule) }}
                         </td>
                         <td class="small">
                             <div>{{ playlistName(chronicle.playlist_id) }}</div>
@@ -127,6 +130,7 @@ import { ref } from "vue";
 import ChronicleModal from "./ChronicleModal.vue";
 import { clone, describeSchedule, formatTimestamp } from "./helpers.js";
 
+const BXINFO_NAMES = { infotrafic: "Infotrafic", flash: "Flash info", journal: "Journal", meteo: "Météo", agenda: "Agenda" };
 const props = defineProps({
     api: { type: Object, required: true },
     settings: { type: Object, required: true },

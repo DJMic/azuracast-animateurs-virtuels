@@ -63,6 +63,7 @@ final class PluginSubscriber implements EventSubscriberInterface
                 $group->post('/broadcast/{job_id}', PanelController::class . ':broadcastAction');
                 $group->post('/check/deepseek', PanelController::class . ':checkDeepSeekAction');
                 $group->post('/check/elevenlabs', PanelController::class . ':checkElevenLabsAction');
+                $group->post('/check/bxinfo', PanelController::class . ':checkBxInfoAction');
                 $group->post('/check/voxtral', PanelController::class . ':checkVoxtralAction');
                 $group->post('/voxtral/try', PanelController::class . ':tryVoxtralAction');
                 $group->post('/pronunciation/try', PanelController::class . ':tryPronunciationAction');

@@ -4,10 +4,11 @@ declare(strict_types=1);
 
 // Standalone tests for the logic that does not need AzuraCast: php tests/run.php
 
-foreach (['Plugin', 'Settings', 'Planner', 'PromptBuilder', 'Shell', 'Mixer', 'Store', 'Jobs', 'Http', 'ElevenLabs', 'Library', 'Credits', 'ClipAnnotations', 'ChronicleSettings', 'Weather', 'Sources', 'VoxtralVoice', 'Voxtral', 'Generator', 'Backup', 'Economy', 'Pronunciation', 'BelgianFrench'] as $class) {
+foreach (['Plugin', 'Settings', 'Planner', 'PromptBuilder', 'Shell', 'Mixer', 'Store', 'Jobs', 'Http', 'ElevenLabs', 'Library', 'Credits', 'ClipAnnotations', 'ChronicleSettings', 'Weather', 'Sources', 'VoxtralVoice', 'Voxtral', 'Generator', 'Backup', 'Economy', 'Pronunciation', 'BelgianFrench', 'BxInfo'] as $class) {
     require __DIR__ . '/../src/Service/' . $class . '.php';
 }
 
+use Plugin\AzuracastAnimateursVirtuels\Service\BxInfo;
 use Plugin\AzuracastAnimateursVirtuels\Service\ChronicleSettings;
 use Plugin\AzuracastAnimateursVirtuels\Service\ClipAnnotations;
 use Plugin\AzuracastAnimateursVirtuels\Service\Credits;
@@ -777,6 +778,50 @@ $disabled = $valid;
 $disabled['enabled'] = false;
 check('chronique : désactivée', ChronicleSettings::dueSlot($disabled, $at('2026-11-18 06:31'), []), null);
 
+// BX Info: texts validated in BX Info, read as they are.
+check('BX Info : adresse nettoyée', BxInfo::url(' https://BXinfo.exemple.be/ '), 'https://bxinfo.exemple.be');
+check('BX Info : adresse vide', BxInfo::url(''), '');
+check('BX Info : http local accepté', BxInfo::url('http://localhost:3999'), 'http://localhost:3999');
+throws('BX Info : http public refusé', static fn() => BxInfo::url('http://bxinfo.exemple.be'), 'https://');
+throws('BX Info : chemin refusé', static fn() => BxInfo::url('https://bxinfo.exemple.be/api'), 'invalide');
+throws('BX Info : identifiants refusés', static fn() => BxInfo::url('https://a:b@bxinfo.exemple.be'), 'invalide');
+$bxAnswer = ['chronique' => ['id' => 'flash'], 'texte' => [
+    'id' => '0b9e8a52-6f3c-4c1e-9a2b-1d2e3f4a5b6c', 'revision' => 3, 'titre' => 'Flash de 8 h', 'texte' => "Bonjour.\nVoici les infos.",
+    'validePar' => 'Derek', 'valideLe' => '2026-12-31T07:50:00.000Z', 'expireLe' => '2026-12-31T08:50:00.000Z',
+]];
+$bxText = BxInfo::parseText($bxAnswer);
+check('BX Info : texte lu', [$bxText['revision'], $bxText['valide_par'], $bxText['expire_le'] - $bxText['valide_le'], BxInfo::key($bxText)],
+    [3, 'Derek', 3600, '0b9e8a52-6f3c-4c1e-9a2b-1d2e3f4a5b6c:3']);
+check('BX Info : aucun texte valable', BxInfo::parseText(['texte' => null]), null);
+try {
+    BxInfo::parseText(['texte' => ['id' => 'x', 'revision' => '3']]);
+    check('BX Info : réponse illisible', 'acceptée', 'refusée');
+} catch (RuntimeException $e) {
+    check('BX Info : réponse illisible', str_contains($e->getMessage(), 'illisible'), true);
+}
+$bxNow = strtotime('2026-12-31T08:00:00Z');
+check('BX Info : nouveau texte produit', ChronicleSettings::bxInfoAction($bxText, [], $bxNow), 'produce');
+check('BX Info : même texte, rien', ChronicleSettings::bxInfoAction($bxText, ['key' => BxInfo::key($bxText), 'expires_at' => $bxText['expire_le']], $bxNow), 'none');
+check('BX Info : nouvelle révision produite', ChronicleSettings::bxInfoAction($bxText, ['key' => '0b9e8a52-6f3c-4c1e-9a2b-1d2e3f4a5b6c:2'], $bxNow), 'produce');
+check('BX Info : plus de texte, retrait', ChronicleSettings::bxInfoAction(null, ['key' => 'a:1', 'expires_at' => $bxNow + 600], $bxNow), 'withdraw');
+check('BX Info : déjà retiré, rien', ChronicleSettings::bxInfoAction(null, ['key' => 'a:1', 'withdrawn' => true], $bxNow), 'none');
+check('BX Info : jamais produit, rien à retirer', ChronicleSettings::bxInfoAction(null, [], $bxNow), 'none');
+check('BX Info : injoignable avant expiration, on garde', ChronicleSettings::bxInfoAction(false, ['key' => 'a:1', 'expires_at' => $bxNow + 600], $bxNow), 'none');
+check('BX Info : injoignable et expiré, retrait', ChronicleSettings::bxInfoAction(false, ['key' => 'a:1', 'expires_at' => $bxNow - 1], $bxNow), 'withdraw');
+check('BX Info : texte expiré jamais produit, rien', ChronicleSettings::bxInfoAction($bxText, [], $bxText['expire_le']), 'none');
+$bxChron = $valid;
+$bxChron['origin'] = 'bxinfo';
+check('BX Info : pas de génération planifiée', ChronicleSettings::dueSlot($bxChron, $at('2026-11-18 06:31'), []), null);
+check('BX Info : validité du plugin ignorée', ChronicleSettings::expired($bxChron + ['valid_hours' => 1, 'playlist_id' => 5], [['media_id' => 1, 'created_at' => 0]], time()), []);
+$bxIn = $chron;
+$bxIn['origin'] = 'bxinfo';
+$bxIn['sources'] = [];
+$bxIn['bxinfo_chronicle'] = 'flash';
+check('BX Info : chronique sans source acceptée', ChronicleSettings::validate($bxIn, ['leahostid01'], [], false, true)['bxinfo_chronicle'], 'flash');
+throws('BX Info : adresse et jeton exigés', static fn() => ChronicleSettings::validate($bxIn, ['leahostid01'], [], false, false), 'jeton BX Info');
+$bxIn['bxinfo_chronicle'] = 'inconnue';
+throws('BX Info : chronique BX Info exigée', static fn() => ChronicleSettings::validate($bxIn, ['leahostid01'], [], false, true), 'chronique BX Info');
+
 $withChron = $input;
 $withChron['chronicles'] = [$chron];
 throws('chronique : animateur sans voix refusé', static fn() => Settings::fromInput($withChron, []), 'animateur');
@@ -787,6 +832,10 @@ $withChron['chronicles'] = [$chron, $chron];
 throws('chronique : noms en double', static fn() => Settings::fromInput($withChron, $savedHosts), 'Deux chroniques');
 $withChron['chronicles'] = [$chron];
 $withChronSaved = Settings::fromInput($withChron, $savedHosts);
+$bxSaved = Settings::fromInput(['bxinfo' => ['url' => 'https://bxinfo.exemple.be/', 'api_key' => 'bxi_abcdefghijklmnopqrstuvwxyz0123']] + $withChron, $withChronSaved);
+check('BX Info : jeton enregistré', [$bxSaved['bxinfo']['url'], $bxSaved['bxinfo']['api_key']], ['https://bxinfo.exemple.be', 'bxi_abcdefghijklmnopqrstuvwxyz0123']);
+check('BX Info : jeton masqué à l\'affichage', [Settings::forDisplay($bxSaved)['bxinfo']['api_key'], Settings::forDisplay($bxSaved)['bxinfo']['api_key_hint']], [Settings::MASK, '…0123']);
+check('BX Info : jeton gardé si masqué', Settings::fromInput(['bxinfo' => ['url' => 'https://bxinfo.exemple.be', 'api_key' => Settings::MASK]] + $withChron, $bxSaved)['bxinfo']['api_key'], 'bxi_abcdefghijklmnopqrstuvwxyz0123');
 check('chronique enregistrée', $withChronSaved['chronicles'][0]['name'], 'Infos régionales');
 check('voix de la chronique = celle de l\'animateur', ChronicleSettings::voice($withChronSaved, $withChronSaved['chronicles'][0])['voice_id'], $lea['voice_id'] ?: '21m00Tcm4TlvDq8ikWAM');
 
